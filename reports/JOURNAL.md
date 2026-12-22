@@ -205,3 +205,75 @@
 ### Open problems
 - Databento says that the Sunday snapshots have no `F_SNAPSHOT` flag and a wrong queue order since 2025-12-07. It matters for the choice of the weeks to buy (phase 4).
 - Still open from phase 2: compare the volume with the official CME volume.
+
+## 2026-12-22: Phase 4, parts 1 to 3 (description, moves and costs, activity)
+
+### Decisions (approved by Alexandre)
+- Order of phase 4: description, moves and costs, activity, then orders and sweeps, then lead-lag. The easy statistics come first because they show anomalies before the most fragile measure.
+- Five windows (New York): 18:00-03:00, 03:00-08:30, 08:30-10:30, 10:30-16:00, 16:00-17:00.
+
+### Delivered
+- `src/eda/`, `scripts/run_eda.py`, `configs/eda/nq_es_prototype_week.yaml`, `tests/test_eda.py` (18 new tests).
+- Report: `reports/phase4_eda.md`. Figures: `phase4_moves_costs.png` and `phase4_activity.png`.
+- Linux check on the full week: 79 passed, 1 skipped (MPS). 19 seconds, 1.9 GB of memory. C++ is not needed. **To run on the Mac.**
+- Second check with separate code (DuckDB, without `src/`) on 08:30-10:30, both markets, 5 sessions: same action shares, mean spread, depth of the best level, 5 min moves, costs and break-even.
+
+### Results (one single week, and a volatile one)
+- **Cost against move.** Break-even = share of right directions needed if every window is traded. It supposes that being right does not depend on the size of the move.
+
+| Horizon | NQ 08:30-10:30 | NQ 10:30-16:00 | ES 08:30-10:30 | ES 10:30-16:00 |
+|---|---|---|---|---|
+| 10 s | 66.2% | 66.4% | 79.2% | 82.0% |
+| 1 min | 56.6% | 56.9% | 61.8% | 63.1% |
+| 5 min | 53.1% | 53.1% | 55.3% | 56.0% |
+| 15 min | 52.2% | 52.0% | 53.5% | 53.8% |
+
+- NQ needs a lower hit rate than ES at every horizon. The ES tick is large compared with its moves.
+- At night (18:00-03:00), NQ needs 70% at 1 min and ES 81%. 10 s is out of reach for a taker at night.
+- These rates say what is needed, not what is possible. Nothing here shows that the direction can be predicted.
+- 60 min: only 10 windows in 08:30-10:30 for the whole week. Not reliable.
+- **Sizes**: 96.9% of the new NQ orders are for 1 contract (ES 79.7%). The size of an NQ order carries little information. The best NQ level has 2.0 contracts on average, against 18.0 for ES.
+- **Context of the model**: 2,048 merged messages last 1.2 s (median) in 08:30-10:30 and 2.2 s in 10:30-16:00, but 21 s at night. So a horizon of 5 min is about 250 contexts long at the open. This is a real risk for the central hypothesis, to handle in phase 8.
+- **Returns**: very fat tails (excess kurtosis at 1 min: 34 for NQ, 44 for ES). Autocorrelation of the returns between 0.00 and -0.04 up to 1 min. It is about -0.10 at 5 min for both markets, but with 1,375 returns, very fat tails and two markets that move together, this is not proven. The size of the moves has a memory (0.31 to 0.37): the magnitude is easier to predict than the direction.
+- **NQ and ES in the same window** (not a prediction): correlation 0.88 at 1 s and 0.93 at 10 s.
+- **Activity**: the window 08:30-10:30 mixes two regimes. The messages jump by about 10 times at 9:30. The most volatile minute is 10:00.
+
+### Lead-lag: rules fixed before any result on real data
+- Tool: Hayashi-Yoshida correlation, on the real times of the mid price changes, no time bars.
+- **Main measure: position of the peak, with NQ put on a price grid as coarse as the ES one.** Raw prices and the ratio of the two sides (LLR) are only extra information.
+- Lags, both directions: 0, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500 ms, 1, 2, 5, 10, 30, 60 s. 37 lags x 5 windows x 5 sessions x 2 clocks = 1,850 numbers per version.
+- A market leads only if: same direction on the 5 sessions and with both clocks, confidence interval (blocks of time) that excludes 0, and a peak larger than the clock error. **Below 5 ms: "cannot be decided".**
+- 5 sessions out of 5 is weak alone: 6% by pure chance (2 x 1/32). The two clocks are not independent proofs.
+- Controls: a known delay added to real data, and a false pair (ES shifted by 10 min) that must give about 0.
+- Prediction is measured apart: does the past of NQ help to predict ES beyond the past of ES, and the opposite? Fitted on past sessions, tested on the next one.
+- Why the same grid: one ES tick is about 3.5 times larger than one NQ tick in relative terms. Test on fake data, no real delay: with raw prices the peak is at -2 ms and the ratio (0.68) says that ES leads. With bars of 100 ms, NQ seems to predict ES (correlation 0.16). Both are false. With the same grid, delays of 0, +20 and -20 ms are found (step of the test: 2 ms). The simulation is simple: it proves that the trap exists, not its size on real data.
+- Mid price changes on Thursday: 1.70 M for NQ, 0.20 M for ES.
+
+### Open problems
+- Should 08:30-10:30 be split at 9:30? To decide before the lead-lag.
+- `CLAUDE.md` still mentions BTC as an input in several places, but its phase 7 does not any more (edit by Alexandre, 2026-12-22). To clean up together.
+
+## 2026-12-22: How far back the model looks (decision for phase 8)
+
+### Problem
+- 2048 merged messages last 1.2 s (median) in 08:30-10:30, 2.2 s in 10:30-16:00, 14 s in 03:00-08:30 and 21 s at night. The number 2048 is a usual starting point, not a result.
+- 5 min at the open is about 524,000 messages, 256 times more. Full attention would compare about 65,000 times more pairs, and the prototype week has only about 270 such sequences without overlap.
+
+### Decision (approved by Alexandre)
+- **Recent past in detail + old past in summary**: the last 2048 messages, plus about 250 older blocks of 2048 messages, one learned vector per block. About 2300 elements to read, and about 5 min of past at the open.
+- Limits: a summary loses information, it needs two trainings, and the old past may contain no useful signal.
+- Research question: how far back is it useful to look, for each horizon? Three models on the same test: 2048 messages, 8192 messages, 2048 messages + 250 summaries. A negative result is a result.
+- First filter in phase 6, much cheaper: LightGBM with and without the slow past.
+- **Sizes to test, fixed in advance (approved by Alexandre).** Start: 2048 + 250. Then, in this order:
+  1. 2048 + 500: does a longer past help? About 10 min at the open, attention cost about 1.2 times the start.
+  2. 4096 + 250: does more detail help? About 2.4 s of detail at the open, attention cost about 3.6 times.
+  3. 4096 + 500: only if the first two help. Attention cost about 4 times.
+- One change at a time, to know what helps. The choice is made on the validation data, never on the test. Every try goes in the journal.
+- The costs are computed from the number of elements squared, not measured. The small model must also compute twice as many summaries with 500 blocks.
+- Training on the whole session, results given for each part of the day.
+
+### Extensions (not planned now)
+- Local attention: each layer looks at a near block, and the layers add up. About 5 to 20 s at the open (estimate).
+- Model with a memory (Mamba type): long past in theory, but compressed. Support on the Mac to check.
+- Removing the orders very far from the price: small gain alone. It joins the test already planned without the orders at more than 50 ticks.
+- Nothing is measured on the Mac yet: the real speed will decide the sizes.

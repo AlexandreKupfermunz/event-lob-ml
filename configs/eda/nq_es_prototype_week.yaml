@@ -1,0 +1,30 @@
+# Phase 4: exploratory statistics of the prototype week.
+# Paths are relative to the repo root. Times are in New York.
+
+merged_dir: data/interim/CME/NQH5_ESH5/merged
+report_path: reports/phase4_eda.md
+figures_dir: reports/figures
+
+markets:
+  - name: NQ
+    symbol: NQH5
+    state_dir: data/interim/CME/NQH5/book_state
+    dollars_per_tick: 5.0
+    commission_dollars: 5.0       # round trip, assumption to check with a broker
+  - name: ES
+    symbol: ESH5
+    state_dir: data/interim/CME/ESH5/book_state
+    dollars_per_tick: 12.5
+    commission_dollars: 5.0
+
+# The windows follow each other and cover the session, from the open to the close.
+windows: ["18:00", "03:00", "08:30", "10:30", "16:00", "17:00"]
+focus_window: "08:30-10:30"
+
+horizons_seconds: [10, 60, 300, 900, 3600]        # moves against costs
+return_steps_seconds: [1, 10, 60, 300]            # tails, autocorrelation, NQ/ES correlation
+volatility_step_seconds: 10                       # moves used for the volatility of one minute
+
+depth: 10                     # visible levels on each side
+context_messages: 2048        # how long is one model context?
+block_rows: 1000000           # rows read at once

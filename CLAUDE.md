@@ -296,6 +296,7 @@ event-lob-ml/
 │   ├── book/                    L3 reconstruction, validation, OFI
 │   ├── events/                  aggressor grouping, stream merging
 │   ├── calendars/               sessions, macro, rolls, time zones
+│   ├── eda/                     exploratory statistics (phase 4)
 │   ├── features/                classic features (baseline)
 │   ├── labels/                  triple barrier, future volatility
 │   ├── tokenizer/               buckets, vocabulary, special tokens
@@ -346,7 +347,8 @@ event-lob-ml/
 1. Distribution of the absolute move at 10 s, 1, 5, 15, 60 min, in ticks, separately for 8:30 to 10:30 ET and the rest. From which horizon does the typical move clearly exceed the cost of 0.75 to 1 pt? Use the real spread, not a constant.
 2. Volatility and message count per minute of the day (New York time).
 3. Size and frequency of sweeps, order lifetime, cancel rate.
-4. Lead-lag between NQ and ES. Then with BTC (only after downloading it).
+4. Lead-lag between NQ and ES. The rules are fixed in the journal (2026-12-22), before any result.
+- Order of work: description, moves and costs, activity (done), then orders and sweeps, then lead-lag.
 - **Done when**: `reports/phase4_eda.md`. **This is where we decide the full period and which inputs to buy.**
 
 ### Phase 5: Labels
@@ -356,16 +358,21 @@ event-lob-ml/
 ### Phase 6: Baseline
 - Features: OFI, flow imbalance, spread, book imbalance, number of orders per level, realized volatility, time, recent returns of ES and BTC.
 - Logistic regression, LightGBM.
+- Context test, before building the transformer: LightGBM with features of the last 2048 messages only (A), then with the slow past too, 1 to 30 min (B). Same test set. If B is clearly better at 5 min, the short context misses information.
 - Evaluation: AUC, and above all **mean gain after costs of the top 1%, 2%, 5% of confidence**, walk-forward.
 - **Done when**: reference table.
 
 ### Phase 7: Tokenizer
-- Version 1: one token per L3 event + summarized book state. Version 2: merge with ES and BTC.
+- Version 1: one token per L3 event + summarized book state. Version 2: merge NQ with ES or ES with NQ.
 - Buckets fitted on the training set, saved and versioned.
 - **Done when**: vocabulary statistics, unit tests.
 
 ### Phase 8: Self-supervised pre-training
-- Causal decoder transformer, 2 to 10 M parameters, context of 512 to 2048 events.
+- Causal decoder transformer, 2 to 10 M parameters.
+- **Context (decision of 2026-12-22): recent past in detail + old past in summary.** The last 2048 messages, one token each, plus about 250 older blocks of 2048 messages, one learned vector each. It sees about 5 min at the open, for about 2300 elements to read. A small model learns the summaries first, then the main model uses them. Sizes to confirm with the real speed on the Mac.
+- Compared on the same test, at each horizon and each part of the day: 2048 messages alone, 8192 messages alone, 2048 messages + 250 summaries. Seeing further does not guarantee a better prediction.
+- Then the sizes, one change at a time, in this fixed order: 2048 + 500 (does a longer past help?), 4096 + 250 (does more detail help?), 4096 + 500 (only if both help). Choice on the validation data, never on the test.
+- Extensions, only later: local attention, model with a memory (Mamba type), removing the orders far from the price. Details in the journal (2026-12-22).
 - One head per field, loss = sum of cross-entropies.
 - Optional: validate the architecture on FI-2010.
 - **Done when**: it beats the trivial baselines (marginal frequency, "same token as the previous one").
