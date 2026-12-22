@@ -1,7 +1,7 @@
 # event-lob-ml
 
-Research: a transformer pre-trained to predict the next event of the NQ (CME) L3 order book,
-with BTC perp and ES as input streams. No real trading.
+Research: a transformer pre-trained to predict the next event of the NQ and ES (CME) L3 order books,
+with BTC perp as an extra input stream. No real trading.
 
 The full project frame is in `CLAUDE.md`. Progress is tracked in `reports/JOURNAL.md`.
 
@@ -19,7 +19,10 @@ cd event-lob-ml
 uv python install 3.12
 uv sync --extra data
 
-# 4. Check
+# 4. Create a .env file (never committed) with this line:
+#    DATABENTO_API_KEY=your_key
+
+# 5. Check
 uv run python scripts/check_environment.py
 uv run pytest
 ```

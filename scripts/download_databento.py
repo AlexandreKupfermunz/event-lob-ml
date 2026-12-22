@@ -7,7 +7,7 @@ Usage:
 Steps:
   1. Free estimate (cost, size, number of messages) for each schema.
   2. Prints the total and asks for confirmation (type "yes").
-  3. Downloads only the missing files (resumable).
+  3. Downloads only the missing files, with batch jobs (paid once, resumable).
   4. sha256 + line in data/raw/MANIFEST.csv.
 """
 
@@ -40,7 +40,7 @@ def create_client():
     load_dotenv(PROJECT_ROOT / ".env")
     api_key = os.environ.get("DATABENTO_API_KEY", "")
     if api_key == "":
-        print("Missing key: copy .env.example to .env and paste your DATABENTO_API_KEY.")
+        print("Missing key: create a .env file at the repo root with the line DATABENTO_API_KEY=your_key")
         sys.exit(1)
     return databento.Historical(api_key)
 

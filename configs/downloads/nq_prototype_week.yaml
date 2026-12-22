@@ -1,11 +1,13 @@
 # Prototype: 1 week of NQ, from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
 # In February, New York = UTC-5, so 18:00 ET = 23:00 UTC and 17:00 ET = 22:00 UTC.
+# The request starts at 00:00 UTC on Sunday, before the open: Databento has no daily
+# snapshot on Sunday, so we need the weekly CME snapshot sent before the session.
 # Bounds [start, end) in UTC.
 
 dataset: GLBX.MDP3
 stype_in: raw_symbol
 symbols: [NQH5]               # March 2025 contract: no roll during the week
-start: "2025-02-02T23:00:00Z"
+start: "2025-02-02T00:00:00Z"
 end: "2025-02-07T22:00:00Z"
 
 requests:

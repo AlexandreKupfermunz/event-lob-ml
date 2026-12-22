@@ -22,8 +22,11 @@ def test_target_is_nq_mbo():
     """The market decision is recorded in the config."""
     with open(PROJECT_ROOT / "configs" / "universe.yaml", "r", encoding="utf-8") as handle:
         universe = yaml.safe_load(handle)
-    assert universe["target"]["symbol"] == "NQ"
-    assert universe["target"]["schema"] == "mbo"
+    targets = universe["targets"]
+    assert targets[0]["symbol"] == "NQ"
+    assert targets[1]["symbol"] == "ES"
+    for target in targets:
+        assert target["schema"] == "mbo"
 
 
 def test_torch_runs_on_mps():

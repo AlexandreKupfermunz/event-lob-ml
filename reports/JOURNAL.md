@@ -29,20 +29,49 @@
 ### Decisions
 - `CLAUDE.md` rewritten (v2): NQ L3 as target, ES and BTC as inputs, budget and MBO pitfalls.
 - **Prototype reduced to 1 week**: NQH5, `mbo` + `definition`, from 2025-02-02 23:00 UTC to 2025-02-07 22:00 UTC (full session week, NFP on 02-07, no roll).
-- Checked in the Databento docs (2026-12-22): MBO actions A/C/M/R/T/F/N; side of a trade = aggressor; prices as integers × 1e-9; synthetic snapshot at the start of each UTC day; `ts_recv` vs `ts_event`.
+- Checked in the Databento docs (2026-12-22): MBO actions A/C/M/R/T/F/N; side of a trade = aggressor; prices as integers × 1e-9; synthetic snapshot at 00:00 UTC (Monday to Friday only, see the correction below); `ts_recv` vs `ts_event`.
 - All repo files are in English. Chat stays in French.
 
 ### Delivered
 - `configs/downloads/nq_prototype_week.yaml`, `src/ingestion/databento_download.py`, `scripts/download_databento.py` (free estimate, "yes" confirmation, resumable download, sha256, MANIFEST).
 - Tests: 5 green, 1 skipped (MPS, to run on the Mac).
-- Repo files copied to the Mac (`~/Desktop/Coding/Personal/Quant/event-lob-ml`). Not committed yet.
+- Repo files copied to the Mac (`~/Desktop/Coding/Personal/Quant/event-lob-ml`). Committed and pushed (`dd41473`).
 
 ### Phase 0 validated (2026-12-22, on the Mac)
 - Python 3.12.16, torch 2.16.0, lightgbm 4.7.0, databento 0.93.0 (uv 0.14.0, libomp installed with Homebrew).
 - `scripts/check_environment.py`: environment OK, MPS computation OK.
 - `pytest`: 6 passed.
 
+### Corrections before the first download (2026-12-22)
+- **Sunday book state**: Databento makes no daily snapshot on Sunday. The initial state comes from the weekly CME snapshot, before the session. The download now starts at 2025-02-02 00:00 UTC instead of 23:00 UTC. To check on the data: the snapshot is really there.
+- **Batch instead of streaming**: streaming is billed per byte sent, so a restart is paid again. A batch job is billed once and can be downloaded again for 30 days. The job id is saved next to the data file.
+- `.env.example` removed. The key goes only in `.env`.
+
+### Decision: NQ and ES are both targets (2026-12-22)
+- One shared transformer on the merged stream (sorted by `ts_recv`), one head per market.
+- Reason: this is research. The joint model gives real questions (joint vs separate, direction of the influence, stability over time).
+- Order: validate the NQ book first, then reuse the same code for ES. Backtest last, as an economic measure.
+- Budget consequence: ES also needs MBO, so less history per market.
+
+### Phase 1: NQ prototype week downloaded (2026-12-22)
+- NQH5 `definition` (345 bytes) and `mbo` (1.42 GB on disk, 4.43 GB uncompressed). Estimated cost $7.43. Real cost: to read on the Billing page.
+- Checks on the full `mbo` file: 79,104,909 records (same as the estimate), one instrument, `ts_recv` never goes back, `sequence` never goes back (outside snapshots), file complete until 2025-02-07 21:59:59 UTC.
+- **Sunday snapshot confirmed**: 702 orders at 2025-02-02 13:51:53 UTC (flag `F_SNAPSHOT`). A download from 23:00 UTC would have missed it. Then one snapshot at 00:00 UTC each day, Monday to Friday (2,090 to 2,598 orders).
+- First trade: 2025-02-02 23:00:00.17 UTC at 21,200. Price range of the week: 20,943 to 21,968.
+- Trades (`T`): 1,935,729 records, 2,733,119 contracts. Only about 2.4% of the messages are trades.
+- Price extrapolation from this single week: about $32 per month, $386 for 12 months. $125 is about 17 weeks, $225 about 30 weeks.
+- **Still to do for phase 1:** real cost from the Billing page. `mbp-10` is now optional (phase 3).
+
+### Correction: NQ cost in points (2026-12-22)
+- `CLAUDE.md` said 1.25 pt for a taker round trip. Wrong: $10 / $20 per point = **0.5 pt** (2 ticks). The 0.2 bp figure was already right.
+
+### Decision: prediction and decision logic (2026-12-22)
+- One transformer for all event types. Head 1 = next event (pre-training). Head 2 = which barrier is touched first (fine-tuning).
+- Horizons: 10 s, 1, 5, 15 min. Barriers scale with horizon and past volatility. Details and measured moves in `CLAUDE.md`, section 1.
+- Phase 2 writes one Parquet file per CME session. Phase 3 is validated first with the free 00:00 UTC snapshots.
+
 ### Open problems
-- Real cost of the week: read it with `--estimate-only` after sign-up.
-- Cost of ES `trades` / `mbp-1` over the full period.
+- ES `mbo` for the prototype week: **$5.83** (3.475 GB, 62,059,751 messages), estimated on 2026-12-22, not bought. NQ + ES = $13.26 per week: about 9 weeks with $125, 17 weeks with $225. One week per month over 12 months is about $159.
+- Full period: spaced weeks or continuous history (phase 4).
+- Fill volume (`F`) is about 0.8% higher than trade volume (`T`) in the week: understand why in phase 2.
 - Real NQ / MNQ fees at a broker, for the cost model.

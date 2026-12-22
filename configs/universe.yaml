@@ -1,20 +1,23 @@
-# Project universe. Decision of 2026-12-20 (see reports/JOURNAL.md).
+# Project universe. Decision of 2026-12-22 (see reports/JOURNAL.md).
 
-target:
-  # Market we try to predict and to "trade" in backtest.
-  symbol: NQ
-  venue: CME
-  dataset: GLBX.MDP3          # Databento
-  schema: mbo                 # L3, order by order
-  tick_size: 0.25             # points
-  point_value_usd: 20.0       # NQ ; MNQ = 2.0
+targets:
+  # Markets we try to predict, with one shared model and one head per market.
+  # Research first: the backtest is only an economic measure.
+  - symbol: NQ                  # built and validated first
+    venue: CME
+    dataset: GLBX.MDP3          # Databento
+    schema: mbo                 # L3, order by order
+    tick_size: 0.25             # points
+    point_value_usd: 20.0       # NQ ; MNQ = 2.0
+  - symbol: ES                  # same code, after the NQ book is validated
+    venue: CME
+    dataset: GLBX.MDP3
+    schema: mbo                 # estimate before buying
+    tick_size: 0.25             # points
+    point_value_usd: 50.0       # ES ; MES = 5.0
 
 inputs:
   # Streams added for lead-lag. Each input must beat the model without it.
-  - symbol: ES
-    venue: CME
-    dataset: GLBX.MDP3
-    schema: trades            # cheaper than mbo; estimate before buying
   - symbol: BTCUSDT
     venue: BINANCE_USDM
     schema: trades            # free (data.binance.vision)

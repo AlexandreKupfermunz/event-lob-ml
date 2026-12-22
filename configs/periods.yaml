@@ -3,7 +3,8 @@
 prototype:
   # 1 week of NQH5: from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
   # Contains the NFP of 2025-02-07 at 8:30 ET. No roll.
-  start: "2025-02-02T23:00:00Z"
+  # Data starts at 00:00 UTC on Sunday to include the weekly CME book snapshot.
+  start: "2025-02-02T00:00:00Z"
   end: "2025-02-07T22:00:00Z"
 
 prototype_extension:

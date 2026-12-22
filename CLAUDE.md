@@ -40,12 +40,12 @@ The market produces an **event stream**: order adds, cancels, modifications, exe
 - an aggregation (OHLC, volume),
 - hand-picked features (RSI, imbalance...).
 
-### Chosen market (decision of 2026-12-20)
+### Chosen markets (decision of 2026-12-20, updated 2026-12-22: ES becomes a second target)
 
 | Role | Market | Data | Why |
 |---|---|---|---|
-| **Target** (predicted and traded in backtest) | **NQ** (E-mini Nasdaq-100, CME) | **L3 = MBO** (Databento `GLBX.MDP3`) | centralized market: we see the whole flow, order by order, with the exact sequence. Costs about 50 times lower than BTC perp in relative terms |
-| Input (lead-lag) | ES (CME) | `trades` or `mbp-1` | often reacts first to macro numbers |
+| **Target 1** (built and validated first) | **NQ** (E-mini Nasdaq-100, CME) | **L3 = MBO** (Databento `GLBX.MDP3`) | centralized market: we see the whole flow, order by order, with the exact sequence. Costs about 50 times lower than BTC perp in relative terms |
+| **Target 2** (after the NQ book is validated) | **ES** (E-mini S&P 500, CME) | **L3 = MBO** (same dataset, $5.83 for the prototype week) | NQ and ES influence each other. One shared transformer on the merged stream, one head per market |
 | Input (lead-lag) | BTCUSDT perp (Binance, Bybit) | tick-by-tick trades, free | correlated with NQ during the US session, 24/7 |
 
 Why BTC perp is not the target:
@@ -54,19 +54,54 @@ Why BTC perp is not the target:
 - Crypto L3 only exists on spot (Coinbase), with even higher fees.
 
 ### Research hypothesis
-A transformer pre-trained in a **self-supervised** way to predict the next event of the NQ L3 book (like an LLM predicts the next word) learns a representation that:
+A transformer pre-trained in a **self-supervised** way to predict the next event of the NQ and ES L3 books (like an LLM predicts the next word) learns a representation that:
 1. contains predictive information beyond classic features,
 2. can be adapted to a precise target (large move, mainly around 8:30 and 9:30 ET),
 3. can be updated continuously to face non-stationarity (continual learning),
-4. and, ideally, benefits from information from other markets (ES, BTC).
+4. benefits from the joint NQ + ES stream: does one shared model beat two separate models? Which market helps the other more, and when? Does this relation change over time?
+5. and, ideally, benefits from BTC as an extra input.
+
+This is **research, not trading**: prediction quality against the baselines comes first. Costs are the second measure (is the effect large enough to matter?).
 
 ### Economic constraints (never forget)
-- **NQ cost** (assumptions to check with a broker): tick = 0.25 pt = $5. Commission about $4 to $5 per round trip. Taker round-trip cost is about 1 tick of spread + commission, about 1.25 pt. Always express thresholds in points AND in ticks.
+- **NQ cost** (assumptions to check with a broker): tick = 0.25 pt = $5. Commission about $4 to $5 per round trip. Taker round-trip cost is about 1 tick of spread ($5) + commission ($5) = $10, about 0.5 pt (2 ticks). Always express thresholds in points AND in ticks.
+- **ES cost**: tick = 0.25 pt = $12.50. With the same $5 commission, a taker round trip is about $17.50 (the spread is paid on top of the commission).
 - MNQ (micro): same tick in points, $0.50 per tick. The commission weighs much more in relative terms. The backtest is done on NQ.
 - Small book imbalances predict one-tick moves. One tick does not pay a taker round trip.
 - **A large move is not the same as a predictable move.** Expected gain is about (2p − 1) × amplitude − cost. The target must include costs.
 - Realistic goals: (a) predict the **magnitude** (future volatility), (b) be **selective** (trade only the top x% of confidence), (c) **triple barrier** labels with barriers well above costs.
 - Priority windows: 8:30 ET (US macro numbers) and 9:30 ET (US cash open). Always compute in New York time with `zoneinfo("America/New_York")`.
+
+### How the model predicts and decides
+One model, not one model for trades and one for limit orders: they react to each other, so the same transformer predicts every event type.
+
+```
+NQ + ES events -> transformer -> state vector -> head 1: next event           (pre-training)
+                                              -> head 2: up / down / neither   (fine-tuning)
+head 2 -> expected gain - cost > buffer ? -> long, short or nothing (backtest only)
+```
+
+1. **Head 1, pre-training**: predict only the next event, at every position. The goal is not to trade this prediction. The goal is a good state vector.
+2. **Head 2, fine-tuning**: predict directly which barrier is touched first within a horizon. It does not generate the events in between.
+3. **Several horizons**: 10 s, 1 min, 5 min, 15 min, one output each. We look for where the signal exists and where it survives costs.
+4. **Barriers are not fixed in points**: they scale with the horizon and with the current volatility, computed on the past only.
+5. **Decision rule**: expected gain = P(up) x barrier - P(down) x barrier - cost (long side, "neither" counted as 0 at first). Trade only if it is above a buffer. The buffer is chosen on validation data, never on the test.
+6. **Size**: 1 contract. Position sizing and meta-labeling (a second model that filters the signals) come later, if there is a signal.
+
+**Cost does not shrink with the horizon.** Break-even hit rate = 50% + cost / (2 x barrier), if one barrier is always touched. Median absolute NQ move on the prototype week (one volatile week, trade prices, so 10 s is slightly overestimated):
+
+| Horizon | Whole session | Break-even | 9:30 to 11:30 ET | Break-even |
+|---|---|---|---|---|
+| 10 s | 1.25 pt | 70% | 3 pt | 58% |
+| 1 min | 2.75 pt | 59% | 7.75 pt | 53% |
+| 5 min | 6.25 pt | 54% | 17 pt | 51.5% |
+| 15 min | 11 pt | 52% | 28 pt | 51% |
+
+Working guess, to test in phase 4: the best zone is 1 to 5 min, mainly around the open.
+
+**Not guaranteed**: a vector that is good at predicting the next event may be weak at 15 min. 2048 NQ events are only about 10 s on average. This is the central hypothesis, tested in phase 9 against LightGBM.
+
+**Alternative to compare later**: generate events step by step many times and count the scenarios where the price goes up. 15 min is about 170,000 NQ events, so errors add up. Realistic only for a few seconds.
 
 ### Link with my thesis
 My DSAI bachelor thesis is probably about **continual learning on time series**. Phase 10 is a clean thesis experiment: clear protocol, adaptation and forgetting metrics, baselines.
@@ -104,13 +139,13 @@ My DSAI bachelor thesis is probably about **continual learning on time series**.
 |---|---|---|
 | NQ, front month contract | `mbo` | main L3 stream, tokenization, pre-training |
 | NQ, same period | `definition` | instrument metadata (tick, expiry, `instrument_id`) |
-| NQ, 1 or 2 days | `mbp-10` or `mbp-1` | **validate the L3 book reconstruction** (compare my book with theirs) |
+| NQ, 1 day (optional) | `mbp-10` | second check of the L3 book, only if the free 00:00 UTC snapshots are not enough |
 
-#### Level 2: the inputs (after phase 4)
+#### Level 2: second target (after phase 3) and inputs (after phase 4)
 
 | Data | Source | Use |
 |---|---|---|
-| ES `trades` or `mbp-1` | Databento (price to estimate) | lead-lag ES → NQ |
+| ES `mbo` + `definition` | Databento (only after phase 3 on NQ) | second target, joint NQ + ES model |
 | BTCUSDT perp trades | Binance `data.binance.vision`, Bybit `public.bybit.com` (free) | lead-lag BTC ↔ NQ |
 | ZN `trades` (CPI / NFP days) | Databento (optional) | rates reaction at 8:30 |
 
@@ -136,9 +171,9 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 
 ### 3.3 Periods
 
-- **Prototype: 1 week of NQ MBO**, session from Sunday 2025-02-02 18:00 ET to Friday 2025-02-07 17:00 ET (2025-02-02 23:00 UTC to 2025-02-07 22:00 UTC). Contract **NQH5** (March 2025), no roll during the week. It contains the NFP of Friday 02-07 at 8:30 ET and a Sunday open with a large gap (tariff announcements over the weekend). The whole pipeline is validated on it.
+- **Prototype: 1 week of NQ MBO**, session from Sunday 2025-02-02 18:00 ET to Friday 2025-02-07 17:00 ET (2025-02-02 23:00 UTC to 2025-02-07 22:00 UTC). The download starts at 2025-02-02 00:00 UTC to include the weekly CME book snapshot. Contract **NQH5** (March 2025), no roll during the week. It contains the NFP of Friday 02-07 at 8:30 ET and a Sunday open with a large gap (tariff announcements over the weekend). The whole pipeline is validated on it.
 - **Prototype extension**: the rest of February 2025 (CPI on Wednesday 02-12, holiday on 02-17).
-- **Full period**: 12 to 18 months of NQ MBO, fixed after the real price of the prototype. It must contain at least one quarterly roll and several regimes.
+- **Full period**: to decide in phase 4. The prototype week cost $7.43, so 12 months of continuous NQ MBO is about $386: out of budget. Main option: spaced weeks (for example one per month) for NQ and ES. It must contain at least one quarterly roll and several regimes.
 - **Final test**: the last 6 months of the full period, never touched before phase 11.
 
 ### 3.4 Known pitfalls
@@ -146,7 +181,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 **Databento MBO (CME)**: check again in the `mbo` schema docs before writing the parser.
 - Actions: `A` add, `C` cancel, `M` modify, `R` clear book, `T` trade, `F` fill, `N` none.
 - One CME event can produce several messages. The `F_LAST` flag (0x80) marks the last message of an event: **the book is only consistent after `F_LAST`**. Never snapshot the book in the middle of an event.
-- Start of file: an initial state is needed. Databento historical MBO contains a **synthetic book snapshot at the start of each UTC day** (checked on 2026-12-22). The parser must recognize these snapshot messages and must not treat them as real order adds (neither in the tokenizer nor in statistics).
+- Start of file: an initial state is needed. Databento historical MBO contains a **synthetic book snapshot at 00:00 UTC, Monday to Friday only** (checked on 2026-12-22). There is none on Sunday: the initial state then comes from the **CME weekly snapshot**, sent at the start of the weekly session (also flagged `F_SNAPSHOT`). So a week must be requested from Sunday 00:00 UTC. The parser must recognize these snapshot messages and must not treat them as real order adds (neither in the tokenizer nor in statistics).
 - Two timestamps: `ts_event` (CME matching engine) and `ts_recv` (received by Databento). For causality between streams, use `ts_recv`.
 - Prices are fixed-point integers (scale 1e-9). Convert to ticks at normalization.
 - Several messages can have the same timestamp: keep the file order (`sequence` field).
@@ -168,7 +203,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 ```
 data/raw/databento/<dataset>/<schema>/<symbol>/<start>_<end>.dbn.zst   raw, never modified
 data/raw/{binance,bybit,calendars}/...
-data/interim/   normalized Parquet, partitioned by venue/symbol/date
+data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/tokens/    token sequences
 ```
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
@@ -213,7 +248,7 @@ event-lob-ml/
 ├── CLAUDE.md
 ├── README.md
 ├── pyproject.toml
-├── .env.example                 DATABENTO_API_KEY (read only)
+├── .env                         DATABENTO_API_KEY (not in git)
 ├── configs/
 │   ├── universe.yaml            target and inputs
 │   ├── periods.yaml             prototype, full period, final test
@@ -252,31 +287,34 @@ event-lob-ml/
 
 ### Phase 1: Prototype download (1 week of NQ)
 - Databento sign-up (with my approval), key in `.env`.
-- Resumable script: estimate (`get_cost`, `get_billable_size`, `get_record_count`), confirmation, download, sha256, line in `MANIFEST.csv`.
-- Files: NQH5 `mbo` + `definition` for the week, then `mbp-10` for 1 day for validation.
+- Resumable script (batch jobs, paid once): estimate (`get_cost`, `get_billable_size`, `get_record_count`), confirmation, download, sha256, line in `MANIFEST.csv`.
+- Files: NQH5 `mbo` + `definition` for the week. `mbp-10` is optional (see phase 3).
 - **Done when**: files are present, MANIFEST is complete, real cost written in the journal, price extrapolated for 1 month and for the full period.
 
 ### Phase 2: Normalization
 - DBN → Parquet with the unified L3 schema, prices in ticks, timestamps in UTC ns.
+- One file per CME session (18:00 to 17:00 ET), not per UTC day: midnight UTC falls in the middle of a session.
+- Keep the file order with an `event_index` column. Mark snapshot messages with `is_snapshot`, do not delete them.
+- Read in chunks, never the whole file in memory.
 - Checks: increasing `sequence`, no duplicates, positive prices and sizes, plausible number of messages per hour, traded volume compared with the official CME volume for the week.
-- **Done when**: quality report per day.
+- **Done when**: quality report per session.
 
 ### Phase 3: L3 book reconstruction and validation
 - Order-by-order book: `order_id → (side, price, size)` dictionary + price levels with a FIFO queue.
 - Apply actions A/C/M/R/F, snapshot only after `F_LAST`.
-- Checks: never a crossed book, trades at the best price or beyond, **equality with the Databento `mbp-10`** on the validation day.
+- Checks: never a crossed book, trades at the best price or beyond, **equality with the free 00:00 UTC snapshots**, order by order (5 per week). Buy one day of `mbp-10` only if this is not enough.
 - OFI (Cont, Kukanov, Stoikov 2014), net adds and cancels, queue position.
 - **Done when**: unit tests are green + figure of a reconstructed book around the NFP.
 
 ### Phase 4: Exploratory statistics
-1. Distribution of the absolute move at 1, 5, 15, 60 min, in ticks, separately for 8:30 to 10:30 ET and the rest. From which horizon does the typical move clearly exceed 1.25 pt?
+1. Distribution of the absolute move at 10 s, 1, 5, 15, 60 min, in ticks, separately for 8:30 to 10:30 ET and the rest. From which horizon does the typical move clearly exceed the cost of 0.5 pt?
 2. Volatility and message count per minute of the day (New York time).
 3. Size and frequency of sweeps, order lifetime, cancel rate.
 4. Lead-lag with ES and BTC (only after downloading the inputs).
 - **Done when**: `reports/phase4_eda.md`. **This is where we decide the full period and which inputs to buy.**
 
 ### Phase 5: Labels
-- Triple barrier calibrated on NQ costs, future realized volatility, US open subset, purging and embargo.
+- Triple barrier at 10 s, 1, 5 and 15 min. Barriers scale with the horizon and past volatility (see section 1), and are compared with costs. Future realized volatility, US open subset, purging and embargo.
 - **Done when**: label distribution and anti-lookahead check.
 
 ### Phase 6: Baseline
@@ -298,7 +336,7 @@ event-lob-ml/
 
 ### Phase 9: Probing and fine-tuning
 - Linear probe on frozen embeddings vs the phase 6 baseline.
-- Fine-tuning on the targets, mainly the US open window.
+- Fine-tuning of head 2 on all horizons, mainly the US open window.
 - **Ablations**: with and without ES, with and without BTC.
 - **Done when**: honest comparison after costs. A negative result is a result.
 

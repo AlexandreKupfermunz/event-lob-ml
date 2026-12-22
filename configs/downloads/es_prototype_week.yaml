@@ -1,0 +1,14 @@
+# Prototype: 1 week of ES, exactly the same window as nq_prototype_week.yaml.
+# Starts at 00:00 UTC on Sunday to include the weekly CME book snapshot.
+# Run with --estimate-only first. Do not buy before the NQ book is validated (phase 3).
+# Bounds [start, end) in UTC.
+
+dataset: GLBX.MDP3
+stype_in: raw_symbol
+symbols: [ESH5]               # March 2025 contract: no roll during the week
+start: "2025-02-02T00:00:00Z"
+end: "2025-02-07T22:00:00Z"
+
+requests:
+  - schema: definition        # instrument metadata
+  - schema: mbo               # the L3 stream
