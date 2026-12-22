@@ -1,6 +1,6 @@
 # PROJECT PROMPT: ML model on market event streams (v2)
 
-> Version 2, 2026-12-22. Replaces v1 (which had BTC perp as the main market).
+> Version 2, 2026-12-22. Replaces v1.
 > Keep it at the repo root as `CLAUDE.md` so it is read again at each session.
 > The history of decisions is in `reports/JOURNAL.md`.
 
@@ -180,6 +180,11 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 
 **Databento MBO (CME)**: check again in the `mbo` schema docs before writing the parser.
 - Actions: `A` add, `C` cancel, `M` modify, `R` clear book, `T` trade, `F` fill, `N` none.
+- **Only A, C, M and R change the book. T, F and N do not** (official docs, and checked on our data on 2026-12-22). An execution gives T, then F, then a `C` (size removed) or an `M` (new size). Applying F too would remove the volume twice.
+- `N` carries no price and no order, but it often carries `F_LAST`: keep it.
+- F volume is larger than T volume. Two reasons: an aggressor already in the book (order modified to cross) gets its own F, and an auction (T with side N) gives a fill to both sides. For volume statistics, use T only.
+- The daily snapshot keeps the old `ts_event` and `sequence` of each order. Time checks and sequence checks must skip snapshot messages.
+- Auctions also happen in the middle of a session, after a short pause. The book can be crossed before the open and during a pause: this is not a reconstruction error.
 - One CME event can produce several messages. The `F_LAST` flag (0x80) marks the last message of an event: **the book is only consistent after `F_LAST`**. Never snapshot the book in the middle of an event.
 - Start of file: an initial state is needed. Databento historical MBO contains a **synthetic book snapshot at 00:00 UTC, Monday to Friday only** (checked on 2026-12-22). There is none on Sunday: the initial state then comes from the **CME weekly snapshot**, sent at the start of the weekly session (also flagged `F_SNAPSHOT`). So a week must be requested from Sunday 00:00 UTC. The parser must recognize these snapshot messages and must not treat them as real order adds (neither in the tokenizer nor in statistics).
 - Two timestamps: `ts_event` (CME matching engine) and `ts_recv` (received by Databento). For causality between streams, use `ts_recv`.
@@ -191,7 +196,11 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 **CME in general**
 - Quarterly contracts (H, M, U, Z), so there are **rolls**: special token, no price delta across a roll.
 - Session from Sunday 18:00 ET to Friday 17:00 ET, daily break from 17:00 to 18:00 ET: `[GAP]` / `[SESSION_START]` token.
+- The break is not empty. Just after 17:00:00 ET, about 1,000 day orders are cancelled at once. From 17:45 ET (17:00 on Sunday), new orders arrive before the open. **Files are cut at 17:30 ET**: the cancels stay with the old session, the early orders go with the new one.
+- A session is named after its closing day. The weekend belongs to Monday, so the Sunday CME snapshot is at the start of the Monday file.
+- For the next downloads, end the request at 17:30 ET, not 17:00 ET, to get the cancels of the last close.
 - CME docs use Chicago time. Convert everything to UTC.
+- **Merging NQ and ES**: they come on two different CME channels, so their `sequence` numbers cannot be compared. Merge by `ts_recv`, and keep `event_index` order inside each market. Keep one book per market: an event of one market can arrive in the middle of an event of the other.
 
 **Crypto (for the inputs)**
 - Bybit trades: `side` = taker side.
@@ -213,7 +222,10 @@ data/tokens/    token sequences
 ## 4. Unified event schema
 
 **L3 events** (main source)
-`ts_event_ns | ts_recv_ns | sequence | venue | symbol | instrument_id | action (A/C/M/R/T/F) | side | price_ticks | size | order_id | is_last_in_event`
+`event_index | ts_event_ns | ts_recv_ns | sequence | venue | symbol | instrument_id | action (A/C/M/R/T/F/N) | side | price_ticks (null for R and N) | size | order_id | flags | is_last_in_event | is_snapshot`
+- `event_index`: row number in the raw file, from 0. It is the only safe sort key.
+- `flags`: raw Databento flags. `symbol`: exact contract (`NQH5`).
+- One file per session: `data/interim/<venue>/<symbol>/mbo/<session date>.parquet`.
 
 **Trades**
 `ts_ns | venue | symbol | asset_class | price | size | is_buy_aggressor (bool or null) | trade_id`
@@ -293,7 +305,7 @@ event-lob-ml/
 
 ### Phase 2: Normalization
 - DBN → Parquet with the unified L3 schema, prices in ticks, timestamps in UTC ns.
-- One file per CME session (18:00 to 17:00 ET), not per UTC day: midnight UTC falls in the middle of a session.
+- One file per CME session (18:00 to 17:00 ET, cut at 17:30 ET), not per UTC day: midnight UTC falls in the middle of a session.
 - Keep the file order with an `event_index` column. Mark snapshot messages with `is_snapshot`, do not delete them.
 - Read in chunks, never the whole file in memory.
 - Checks: increasing `sequence`, no duplicates, positive prices and sizes, plausible number of messages per hour, traded volume compared with the official CME volume for the week.
@@ -301,8 +313,8 @@ event-lob-ml/
 
 ### Phase 3: L3 book reconstruction and validation
 - Order-by-order book: `order_id → (side, price, size)` dictionary + price levels with a FIFO queue.
-- Apply actions A/C/M/R/F, snapshot only after `F_LAST`.
-- Checks: never a crossed book, trades at the best price or beyond, **equality with the free 00:00 UTC snapshots**, order by order (5 per week). Buy one day of `mbp-10` only if this is not enough.
+- Apply actions A/C/M/R only (T, F and N do not change the book), snapshot only after `F_LAST`.
+- Checks: never a crossed book while the market trades continuously (not before the open, not during a pause), trades at the best price or beyond, **equality with the free 00:00 UTC snapshots**, order by order (5 per week). Buy one day of `mbp-10` only if this is not enough.
 - OFI (Cont, Kukanov, Stoikov 2014), net adds and cancels, queue position.
 - **Done when**: unit tests are green + figure of a reconstructed book around the NFP.
 

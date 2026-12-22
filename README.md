@@ -27,6 +27,12 @@ uv run python scripts/check_environment.py
 uv run pytest
 ```
 
+## Normalize the prototype week (phase 2)
+
+```bash
+uv run --extra data python scripts/normalize_databento.py configs/normalization/nq_prototype_week.yaml
+```
+
 ## Tree
 
 ```

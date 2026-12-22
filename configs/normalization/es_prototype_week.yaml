@@ -1,0 +1,18 @@
+# Phase 2: raw DBN -> Parquet, prototype week of ES (same window as NQ).
+# Paths are relative to the repo root.
+
+product: ES                   # must exist in configs/universe.yaml (tick size)
+venue: CME
+symbol: ESH5                  # exact contract, written in the `symbol` column
+
+mbo_path: data/raw/databento/GLBX.MDP3/mbo/ESH5/20250202T0000_20250207T2200.dbn.zst
+definition_path: data/raw/databento/GLBX.MDP3/definition/ESH5/20250202T0000_20250207T2200.dbn.zst
+output_dir: data/interim/CME/ESH5/mbo
+report_path: reports/phase2_quality_ESH5.md
+
+chunk_rows: 1000000           # rows read at once (56 MB of raw data)
+
+quality:
+  # These limits only fill the report. No row is ever deleted.
+  trade_jump_ticks: 40        # 40 ticks = 10 points (a much larger move for ES than for NQ) between two consecutive trades
+  silence_seconds: 10         # gap between two messages while the market is open

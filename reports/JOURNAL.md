@@ -70,8 +70,53 @@
 - Horizons: 10 s, 1, 5, 15 min. Barriers scale with horizon and past volatility. Details and measured moves in `CLAUDE.md`, section 1.
 - Phase 2 writes one Parquet file per CME session. Phase 3 is validated first with the free 00:00 UTC snapshots.
 
+### Phase 2: NQ normalization (2026-12-22)
+
+**Delivered**
+- `src/calendars/cme_sessions.py`, `src/normalization/` (schema, conversion, quality counters, report), `scripts/normalize_databento.py`, `configs/normalization/nq_prototype_week.yaml`.
+- Tests: 29 green, 1 skipped (MPS) in the Linux check. On the Mac: 30 passed.
+
+**Results on the full week** (Linux check, then run on the Mac with the same counts)
+- 79,104,909 messages in, 79,104,909 rows out. Read back and compared with the raw file: every column is identical, in the same order.
+- 5 files, 0.93 GB in total (raw: 1.42 GB compressed). About 30 seconds.
+- All prices are on a tick. 0 duplicates, 0 sizes of 0, sequence never goes back.
+- Messages per session: 21.7 M, 14.4 M, 13.0 M, 12.3 M, 17.8 M (Monday to Friday).
+
+**Fill volume (F) vs trade volume (T): solved, to the contract**
+- F - T = 2,756,250 - 2,733,119 = 23,131 contracts.
+- 22,202: the aggressor was already in the book (order modified to cross), so it gets its own fill.
+- 929: auctions (10 trades with side N). Both sides get a fill.
+- 22,202 + 929 = 23,131. Nothing is left. Volume statistics must use T only.
+
+**Decisions**
+- Files are cut at 17:30 ET, not at 17:00 or 18:00. Reason: 864 to 1,280 day orders are cancelled at 17:00:00.2 ET (old session), and new orders arrive from 17:45 ET (next session).
+- The Sunday 13:51 UTC snapshot goes at the start of the Monday file: the weekend belongs to Monday.
+- Schema completed: action N, `event_index`, `is_snapshot`, and the raw `flags`.
+- **F does not change the book.** `CLAUDE.md` was wrong and is corrected. Databento docs say it, and a quick test agrees: with A, C, M and R only, the rebuilt orders are equal to the 5 daily snapshots (side, price, size), with 0 unknown orders over the week. When F is applied too, more than 30,000 errors appear in the first million messages.
+- This quick test is not phase 3: queue order, price levels and crossed books are not checked yet.
+
+**Seen in the data**
+- 10 auctions: 5 session opens, 3 more in the first minute of Sunday, and 2 inside a session (Thursday 16:01:05 ET, Friday 10:00:05 ET). Probably short CME pauses, to confirm. The book can be crossed during a pause.
+- The Friday file has no cancels after the close: the download stops at 17:00 ET.
+
+**Still to do for phase 2**
+- Compare the volume with the official CME volume of the week.
+
+### ES normalized too, and merge check (2026-12-22)
+- Decision: ES is prepared now, not after phase 3. Reason: the data is already on the disk, and the goal is one merged NQ + ES stream. Config: `configs/normalization/es_prototype_week.yaml`. The code did not change.
+- Linux check on the full week: 62,059,751 messages, 5 sessions OK, 0.53 GB, about 23 seconds. Then run on the Mac with the same counts.
+- Same quick book test as NQ: the rebuilt orders are equal to the 5 daily snapshots, with 0 unknown orders.
+- Merge check on Thursday 02-06, 9:30 to 11:30 ET (4.39 M NQ + 2.99 M ES messages): no `ts_recv` is shared between the two markets, so the merged order has no ties in this window. `sequence` is not comparable (channel 8 for NQ, channel 0 for ES).
+- 20,521 times in this window, the stream changes market in the middle of an event: keep one book per market.
+- In this window, 2,048 messages last 1.8 s in the merged stream (median), against 3.0 s for NQ alone. The merged context is shorter in time: to remember in phase 8.
+- The merge itself is not written yet. It comes after phase 3 (books).
+
+### Phase 2 run on the Mac (2026-12-22)
+- `pytest`: 30 passed. NQ: 79,104,909 messages in 34 seconds. ES: 62,059,751 messages in 26 seconds. All 10 sessions OK.
+- Reports: `reports/phase2_quality_NQH5.md` and `reports/phase2_quality_ESH5.md`.
+- Next: phase 3, one L3 book per market.
+
 ### Open problems
-- ES `mbo` for the prototype week: **$5.83** (3.475 GB, 62,059,751 messages), estimated on 2026-12-22, not bought. NQ + ES = $13.26 per week: about 9 weeks with $125, 17 weeks with $225. One week per month over 12 months is about $159.
+- **ES `mbo` is already on the disk** (0.95 GB, MANIFEST line of 2026-12-22 12:45 UTC, estimated $5.83), although the plan was to buy it after phase 3. Origin and real cost to confirm on the Billing page. Size: 3.475 GB uncompressed, 62,059,751 messages. NQ + ES = $13.26 per week: about 9 weeks with $125, 17 weeks with $225. One week per month over 12 months is about $159.
 - Full period: spaced weeks or continuous history (phase 4).
-- Fill volume (`F`) is about 0.8% higher than trade volume (`T`) in the week: understand why in phase 2.
 - Real NQ / MNQ fees at a broker, for the cost model.
