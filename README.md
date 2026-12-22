@@ -33,6 +33,17 @@ uv run pytest
 uv run --extra data python scripts/normalize_databento.py configs/normalization/nq_prototype_week.yaml
 ```
 
+## Rebuild and check the L3 book (phase 3)
+
+```bash
+uv run python scripts/build_book.py configs/book/nq_prototype_week.yaml
+uv run python scripts/build_book.py configs/book/es_prototype_week.yaml
+uv run python scripts/plot_book.py configs/book/nq_nfp_figure.yaml
+```
+
+Add `--write-states` to `build_book.py` to write the book states and the queue positions
+(about 1.1 GB for NQ and 0.6 GB for ES).
+
 ## Tree
 
 ```

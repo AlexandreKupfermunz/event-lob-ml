@@ -1,0 +1,14 @@
+# Phase 3: L3 book of the prototype week, ES.
+# Paths are relative to the repo root.
+
+symbol: ESH5
+input_dir: data/interim/CME/ESH5/mbo
+report_path: reports/phase3_book_ESH5.md
+
+block_rows: 500000            # messages read at once
+ofi_window_seconds: 10        # for the check of the OFI, not a feature
+
+# Written only with --write-states.
+depth: 10                     # visible levels on each side
+state_dir: data/interim/CME/ESH5/book_state
+queue_dir: data/interim/CME/ESH5/queue_position

@@ -1,7 +1,7 @@
 # Periods. All dates in UTC in the code, bounds [start, end).
 
 prototype:
-  # 1 week of NQH5: from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
+  # 1 week of NQH5 and ESH5: from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
   # Contains the NFP of 2025-02-07 at 8:30 ET. No roll.
   # Data starts at 00:00 UTC on Sunday to include the weekly CME book snapshot.
   start: "2025-02-02T00:00:00Z"
@@ -13,7 +13,7 @@ prototype_extension:
   end: "2025-02-28T22:00:00Z"
 
 full_period:
-  # 12 to 18 months of NQ MBO, fixed after the real cost of the prototype (phase 4).
+  # Same dates for NQ and ES. Probably spaced weeks, decided in phase 4 (see CLAUDE.md, section 3.3).
   start: null
   end: null
 

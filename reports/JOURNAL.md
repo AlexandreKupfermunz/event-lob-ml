@@ -120,3 +120,59 @@
 - **ES `mbo` is already on the disk** (0.95 GB, MANIFEST line of 2026-12-22 12:45 UTC, estimated $5.83), although the plan was to buy it after phase 3. Origin and real cost to confirm on the Billing page. Size: 3.475 GB uncompressed, 62,059,751 messages. NQ + ES = $13.26 per week: about 9 weeks with $125, 17 weeks with $225. One week per month over 12 months is about $159.
 - Full period: spaced weeks or continuous history (phase 4).
 - Real NQ / MNQ fees at a broker, for the cost model.
+
+## 2026-12-22: Phase 3, L3 book of NQ and ES
+
+### Rules checked in the official docs
+- CME: new price or larger size = the order loses its place. Smaller size = it keeps it. The visible part of an iceberg goes to the back after each reload. Matching is FIFO.
+- CME self-match prevention: by default the resting order is cancelled, and the matching continues.
+- Databento: the daily snapshots keep the FIFO order. The CME priority number is not in the data.
+
+### Delivered
+- `src/book/` (book, events, volumes and OFI, checks, replay, output files, report), `scripts/build_book.py`, `scripts/plot_book.py`, `configs/book/`.
+- 20 new tests. Linux check: 49 passed, 1 skipped (MPS). **To run on the Mac.**
+- Reports: `reports/phase3_book_NQH5.md`, `reports/phase3_book_ESH5.md`. Figure: `reports/figures/phase3_nq_nfp_book.png`.
+- Speed in Python: 2 min 43 s for NQ, 2 min for ES (checks and report). C++ is not needed at this stage.
+
+### Results (Linux check on the full week, same code for both markets)
+- **10 snapshots out of 10 are equal**, order by order, in queue order.
+- 0 unknown order, 0 negative size, 0 trade at a price better than the best price.
+- Depth change = added - cancelled - executed, to the contract, for each session.
+- Crossed book: only before the open and during 5 pauses of NQ (3 in the first minute of Sunday, Thursday 16:01:00, Friday 10:00:00 ET). Each pause ends with an auction, with no normal trade inside. No pause for ES.
+- OFI check, 10 s windows, 9:30 to 16:00 ET: R2 with the mid move of the SAME window = 0.52 to 0.75 (NQ), 0.65 to 0.81 (ES). With the NEXT window: at most 0.003. So the OFI is well computed, and alone, in a linear model, it predicts almost nothing at 10 s.
+
+### Mistake found and corrected: iceberg reloads
+- The first version compared the new size of an `M` with the size in the book. An iceberg reload with the same size kept its place. Wrong.
+- The snapshots were equal with both versions. Only the FIFO test on the fills saw the problem.
+- FIFO errors over the week: NQ 742 before, 36 after. ES 9,124 before, 189 after.
+- The 225 errors left all come after 2 icebergs reloaded in the same event at the same price. The data does not give their new order. Out of 3.8 million tests: about 6 per 100,000. Known limit, not hidden: it has its own line in the report.
+
+### Result that changes the cost model: the NQ spread is 2 to 3 ticks, not 1
+- Time-weighted, 9:30 to 16:00 ET, by day: NQ median 2 or 3 ticks, mean 2.1 to 3.1. 1 tick only 1 to 6% of the time. ES: 1 tick 95 to 99% of the time.
+- So a NQ taker round trip is about 0.75 to 1 pt, not 0.5 pt. `CLAUDE.md` is corrected (costs and break-even table).
+- NQ stays better than BTC perp in cost / typical move (about 8 to 15 times, not 15 to 25). The market choice does not change.
+- ES at $17.50 per round trip is now about the same cost in dollars as NQ.
+- Limit: one single week, and a volatile one.
+- NFP: the NQ spread is already about 25 ticks at 8:30:00 and reaches 147 ticks (36.75 pt) about 4.5 s later. A taker backtest at 8:30 with a constant spread would be false.
+
+### Mistake found and corrected: the Sunday snapshot was read as a market event
+- The first message of the weekly CME snapshot (the `R`) has no `F_SNAPSHOT` flag. The code looked at the first message of the event, so it missed this snapshot. It now looks at the last one. 1 new test.
+- Effect, Monday files only: 702 (NQ) and 7,483 (ES) false rows in `queue_position`, 1 false row in each `book_state`, and 1 event too many in the reports. The book, the checks, the OFI and the spread were right.
+- Found by comparing the number of rows with the number of real A, C, M and F messages. The queue files of the other days are exact.
+- The files must be written again with `--write-states`. Expected rows on Monday: `queue_position` 20,941,535 (NQ) and 16,955,350 (ES), `book_state` 16,919,872 (NQ) and 11,883,378 (ES).
+
+### Files of book states (format approved by Alexandre on 2026-12-22)
+- Command: `build_book.py ... --write-states`. Run started on the Mac on 2026-12-22. To check in the next session: 5 files per folder, no `.partial` file.
+- `book_state`: one row per event that changes the 10 visible levels (61 M rows for NQ, 45 M for ES). `queue_position`: one row per message A, C, M, F.
+- Measured size for the week: NQ 1.13 GB, ES 0.62 GB. Checked: the 10 levels in the files are equal to the 10 snapshots.
+
+### Open problems
+- **The old Databento key is not deleted yet.** To do on the Databento portal.
+- Reason of the 5 NQ pauses: probably CME price limits on fast moves. Not confirmed (the `status` schema would tell).
+
+### Phase 3 run on the Mac, and phase 1 closed (2026-12-22)
+- `pytest`: 50 passed. NQ: 154 seconds. ES: 117 seconds. All 10 sessions without problems, same event counts as the Linux check. Same figure numbers.
+- Real cost confirmed by Alexandre on the Billing page: same as the estimates, $7.43 (NQ) and $5.83 (ES), so $13.26. **Phase 1 is done.**
+- The ES download was started by Alexandre. This closes the open problem above.
+- NQ and ES use the same code but have separate files and separate books. **The merged NQ + ES stream is not written yet.** It is the next step.
+- The format of the book state files is approved. Phase 3 is done once the 20 files are written.

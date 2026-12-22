@@ -1,0 +1,19 @@
+# Phase 3 figure: NQ book around the NFP of 2025-02-07, 8:30 ET.
+
+title: "NQH5 book around the NFP, Friday 2025-02-07"
+event_name: "8:30:00 ET"
+event_time_new_york: "2025-02-07T08:30:00"
+session_date: "2025-02-07"
+
+input_dir: data/interim/CME/NQH5/mbo
+output_path: reports/figures/phase3_nq_nfp_book.png
+block_rows: 500000
+depth: 10
+tick_size: 0.25
+
+seconds_before: 30
+seconds_after: 60
+step_milliseconds: 100        # one book sample every 100 ms
+price_margin_ticks: 40        # prices shown above and below the path of the mid
+near_ticks: 10                # for the depth panel
+color_max_contracts: 20       # darker colors stop here

@@ -1,0 +1,14 @@
+# Phase 3: L3 book of the prototype week, NQ.
+# Paths are relative to the repo root.
+
+symbol: NQH5
+input_dir: data/interim/CME/NQH5/mbo
+report_path: reports/phase3_book_NQH5.md
+
+block_rows: 500000            # messages read at once
+ofi_window_seconds: 10        # for the check of the OFI, not a feature
+
+# Written only with --write-states.
+depth: 10                     # visible levels on each side
+state_dir: data/interim/CME/NQH5/book_state
+queue_dir: data/interim/CME/NQH5/queue_position
