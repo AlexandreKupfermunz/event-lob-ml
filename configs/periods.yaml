@@ -1,0 +1,21 @@
+# Periods. All dates in UTC in the code, bounds [start, end).
+
+prototype:
+  # 1 week of NQH5: from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
+  # Contains the NFP of 2025-02-07 at 8:30 ET. No roll.
+  start: "2025-02-02T23:00:00Z"
+  end: "2025-02-07T22:00:00Z"
+
+prototype_extension:
+  # Rest of February 2025: CPI on 02-12, holiday on 02-17.
+  start: "2025-02-07T22:00:00Z"
+  end: "2025-02-28T22:00:00Z"
+
+full_period:
+  # 12 to 18 months of NQ MBO, fixed after the real cost of the prototype (phase 4).
+  start: null
+  end: null
+
+final_test:
+  # Last 6 months. Never touched before phase 11.
+  months: 6

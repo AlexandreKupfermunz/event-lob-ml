@@ -1,0 +1,16 @@
+# Prototype: 1 week of NQ, from Sun 2025-02-02 18:00 ET to Fri 2025-02-07 17:00 ET.
+# In February, New York = UTC-5, so 18:00 ET = 23:00 UTC and 17:00 ET = 22:00 UTC.
+# Bounds [start, end) in UTC.
+
+dataset: GLBX.MDP3
+stype_in: raw_symbol
+symbols: [NQH5]               # March 2025 contract: no roll during the week
+start: "2025-02-02T23:00:00Z"
+end: "2025-02-07T22:00:00Z"
+
+requests:
+  - schema: definition        # a few KB: instrument metadata
+  - schema: mbo               # the L3 stream, the big part
+
+# Phase 3 validation (run later, separately):
+# mbp-10 on the NFP day, 2025-02-06T23:00Z -> 2025-02-07T22:00Z

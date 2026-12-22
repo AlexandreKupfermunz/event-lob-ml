@@ -1,0 +1,23 @@
+# Data: never in git (too heavy, and provider licences)
+data/
+
+# Secrets (Databento API keys, etc.)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Models and heavy outputs
+checkpoints/
+*.pt
+*.ckpt
+
+# macOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/

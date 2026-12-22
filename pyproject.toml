@@ -1,0 +1,35 @@
+[project]
+name = "event-lob-ml"
+version = "0.1.0"
+description = "Self-supervised ML model on market event streams (NQ L3 + BTC perp)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "polars>=1.0",
+    "duckdb>=1.0",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.5",
+    "matplotlib>=3.9",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "requests>=2.32",
+    "torch>=2.4",
+]
+
+[project.optional-dependencies]
+# Installed for phase 1 (Databento download).
+data = [
+    "databento>=0.40",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

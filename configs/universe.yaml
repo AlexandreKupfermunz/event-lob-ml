@@ -1,0 +1,26 @@
+# Project universe. Decision of 2026-12-20 (see reports/JOURNAL.md).
+
+target:
+  # Market we try to predict and to "trade" in backtest.
+  symbol: NQ
+  venue: CME
+  dataset: GLBX.MDP3          # Databento
+  schema: mbo                 # L3, order by order
+  tick_size: 0.25             # points
+  point_value_usd: 20.0       # NQ ; MNQ = 2.0
+
+inputs:
+  # Streams added for lead-lag. Each input must beat the model without it.
+  - symbol: ES
+    venue: CME
+    dataset: GLBX.MDP3
+    schema: trades            # cheaper than mbo; estimate before buying
+  - symbol: BTCUSDT
+    venue: BINANCE_USDM
+    schema: trades            # free (data.binance.vision)
+  - symbol: BTCUSDT
+    venue: BYBIT_LINEAR
+    schema: trades            # free (public.bybit.com)
+
+timezone_exchange: America/Chicago
+timezone_analysis: America/New_York
