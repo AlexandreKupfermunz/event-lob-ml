@@ -1,7 +1,7 @@
 # event-lob-ml
 
-Research: a transformer pre-trained to predict the next event of the NQ and ES (CME) L3 order books,
-with BTC perp as an extra input stream. No real trading.
+Research: a transformer pre-trained to predict the next event of the NQ and ES (CME) L3 order books.
+No real trading.
 
 The full project frame is in `CLAUDE.md`. Progress is tracked in `reports/JOURNAL.md`.
 
@@ -51,6 +51,14 @@ uv run python scripts/merge_streams.py configs/events/nq_es_prototype_week.yaml
 ```
 
 It needs the book states of both markets. It writes about 2.1 GB.
+
+## Exploratory statistics (phase 4)
+
+```bash
+uv run python scripts/run_eda.py configs/eda/nq_es_prototype_week.yaml
+```
+
+It needs the merged stream. It writes `reports/phase4_eda.md` and its figures.
 
 ## Tree
 

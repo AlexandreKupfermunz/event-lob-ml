@@ -215,7 +215,7 @@
 ### Delivered
 - `src/eda/`, `scripts/run_eda.py`, `configs/eda/nq_es_prototype_week.yaml`, `tests/test_eda.py` (18 new tests).
 - Report: `reports/phase4_eda.md`. Figures: `phase4_moves_costs.png` and `phase4_activity.png`.
-- Linux check on the full week: 79 passed, 1 skipped (MPS). 19 seconds, 1.9 GB of memory. C++ is not needed. **To run on the Mac.**
+- Linux check on the full week: 79 passed, 1 skipped (MPS). 19 seconds, 1.9 GB of memory. C++ is not needed. Then run on the Mac: same report as the Linux check (commit `798a631`).
 - Second check with separate code (DuckDB, without `src/`) on 08:30-10:30, both markets, 5 sessions: same action shares, mean spread, depth of the best level, 5 min moves, costs and break-even.
 
 ### Results (one single week, and a volatile one)
@@ -250,8 +250,8 @@
 - Mid price changes on Thursday: 1.70 M for NQ, 0.20 M for ES.
 
 ### Open problems
-- Should 08:30-10:30 be split at 9:30? To decide before the lead-lag.
-- `CLAUDE.md` still mentions BTC as an input in several places, but its phase 7 does not any more (edit by Alexandre, 2026-12-22). To clean up together.
+- Should 08:30-10:30 be split at 9:30? **Solved on 2026-12-22: yes** (see part 4).
+- `CLAUDE.md` still mentions BTC as an input in several places, but its phase 7 does not any more (edit by Alexandre, 2026-12-22). **Solved on 2026-12-22: BTC is removed** (see part 4).
 
 ## 2026-12-22: How far back the model looks (decision for phase 8)
 
@@ -277,3 +277,44 @@
 - Model with a memory (Mamba type): long past in theory, but compressed. Support on the Mac to check.
 - Removing the orders very far from the price: small gain alone. It joins the test already planned without the orders at more than 50 ticks.
 - Nothing is measured on the Mac yet: the real speed will decide the sizes.
+
+## 2026-12-22: Phase 4, part 4 (orders and sweeps)
+
+### Decisions (approved by Alexandre)
+- **08:30-10:30 is split at 9:30**, before any lead-lag result. Six parts of the day. The main window of the report is 09:30-10:30. The rules of the lead-lag do not change, but there are now 37 lags x 6 windows x 5 sessions x 2 clocks = 2,220 numbers per version instead of 1,850.
+- The parts of the day only present the statistics. The model is trained on the whole session.
+- **BTC is removed from the project**, as a target and as an input. One line stays in the rejected sources of `CLAUDE.md`.
+- **Two durations.** Life = from the A to the C of an order. Stay = time at one price: an M that changes the price ends it, an M that changes only the size does not. Clock: `ts_event`.
+- Lives without a known start or end are counted apart. The day orders cancelled by CME after 17:00 too: this is not a decision.
+- **Correction of the rule for the grouped trades**: same event and same `order_id` (on a T, it is the one of the aggressor). The old rule (time and side) mixed several orders in 3% of the NQ events with a trade and 1.2% of the ES ones (measured on Thursday).
+
+### Delivered
+- `src/eda/`: `order_rows.py`, `order_life.py`, `order_stats.py`, `order_report.py`, `sweep_stats.py`, `sweep_report.py`, `report_text.py` (helpers moved out of `eda_report.py`). `tests/test_order_stats.py` (13 new tests).
+- Same script and same report, sections 4 and 5. New figure: `phase4_time_at_price.png`.
+- Linux check on the full week: 92 passed, 1 skipped (MPS). 47 seconds, 3.1 GB of memory. C++ is not needed. **To run on the Mac.**
+- Second check with separate code (DuckDB, without `src/`, moves found from the price, events found from `ts_event`), both markets, 5 sessions: same counts of lives, stays and incomplete orders, same shares. The medians agree within the width of a histogram bin (about 2.3%). The only difference: 14 (NQ) and 18 (ES) aggressive orders are "first" in one code and "follower" in the other, because two events can share the same `ts_event`. The totals are equal.
+- Volume: first orders + followers + auctions = 2,733,119 NQ contracts, the T volume of phase 2.
+
+### Results (one single week, and a volatile one)
+
+| Whole week | NQ | ES |
+|---|---|---|
+| Orders with a complete life | 30,296,357 | 23,737,630 |
+| Cancelled / filled | 91.9% / 8.1% | 77.9% / 22.1% |
+| Median life of a cancelled order | 58 ms | 150 ms |
+| Median time at one price | 72 ms | 254 ms |
+| Median time at the best price, 09:30-10:30 | 10 ms | 33 ms |
+| Sweeps, share of the aggressive orders | 6.5% | 1.0% |
+| Sweeps, share of the contracts | 22.5% | 8.9% |
+| Median size of a sweep | 4 | 15 |
+
+- **Incomplete lives are rare**: 1,973 orders already there and 2,981 still alive for NQ, 26,090 and 26,665 for ES. They matter only far from the price.
+- **The distance changes the behaviour.** For NQ, 15% of the orders that improve the best price are filled, 8% at the best price, 4% one tick behind. For ES: 68%, 25%, 13%. Above 50 ticks, 82% (NQ) and 73% (ES) of the stays end with a move: these orders follow the price.
+- **A few orders make most of the M.** Orders modified more than 20 times: 0.4% of the NQ orders and 38% of the M, 0.2% of the ES orders and 64% of the M.
+- **Followers**: 75,285 (NQ) and 77,275 (ES) aggressive orders come after another one in the same event. More than 99% have an older `order_id` than the first order, and only 1 (NQ) and 4 (ES) were visible in the book before. It looks like stop orders. It is not proven.
+
+### For the tokenizer (phase 7), ideas to test
+- The distance groups better / 0 / 1 / 2 to 5 / 6 to 10 / 11 to 50 / more than 50 separate different behaviours. The final bounds are fitted on the training set only.
+- The time since the last message of the same order, and "moved or not", carry information that an `M` alone does not show.
+- The T messages of one aggressive order are one decision. Its number of levels can be one field.
+- These are descriptions. Nothing here shows that the price can be predicted.

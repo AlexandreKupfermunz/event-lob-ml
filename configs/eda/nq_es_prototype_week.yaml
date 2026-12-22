@@ -18,12 +18,16 @@ markets:
     commission_dollars: 5.0
 
 # The windows follow each other and cover the session, from the open to the close.
-windows: ["18:00", "03:00", "08:30", "10:30", "16:00", "17:00"]
-focus_window: "08:30-10:30"
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+focus_window: "09:30-10:30"
 
 horizons_seconds: [10, 60, 300, 900, 3600]        # moves against costs
 return_steps_seconds: [1, 10, 60, 300]            # tails, autocorrelation, NQ/ES correlation
 volatility_step_seconds: 10                       # moves used for the volatility of one minute
+
+# Orders by distance to the best price of their side, in ticks. A negative distance improves the best price.
+# Groups: below 0, 0, 1, 2 to 5, 6 to 10, 11 to 50, more than 50.
+distance_limits: [0, 1, 2, 6, 11, 51]
 
 depth: 10                     # visible levels on each side
 context_messages: 2048        # how long is one model context?

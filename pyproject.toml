@@ -1,7 +1,7 @@
 [project]
 name = "event-lob-ml"
 version = "0.1.0"
-description = "Self-supervised ML model on market event streams (NQ L3 + BTC perp)."
+description = "Self-supervised ML model on market event streams (NQ and ES L3)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

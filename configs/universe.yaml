@@ -16,14 +16,5 @@ targets:
     tick_size: 0.25             # points
     point_value_usd: 50.0       # ES ; MES = 5.0
 
-inputs:
-  # Streams added for lead-lag. Each input must beat the model without it.
-  - symbol: BTCUSDT
-    venue: BINANCE_USDM
-    schema: trades            # free (data.binance.vision)
-  - symbol: BTCUSDT
-    venue: BYBIT_LINEAR
-    schema: trades            # free (public.bybit.com)
-
 timezone_exchange: America/Chicago
 timezone_analysis: America/New_York

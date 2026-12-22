@@ -7,66 +7,16 @@ from src.eda.eda_run import commission_in_ticks
 from src.eda.histograms import histogram_mean, histogram_quantile, log_bin_centers
 from src.eda.message_stats import LARGEST_SIZE, SIZE_KINDS
 from src.eda.move_stats import break_even_rate
+from src.eda.order_report import order_section
+from src.eda.report_text import (ALL, build_table, duration_text, minute_text, minutes_of_window, number_text,
+                                 percent_text, pool, window_groups)
 from src.eda.return_stats import autocorrelation, correlation, excess_kurtosis, join_sessions
-from src.events.merge_report import format_row
+from src.eda.sweep_report import sweep_section
 from src.normalization.mbo_schema import ACTION_NAMES
 
-ALL = "All"
 SIZE_VALUES = np.arange(LARGEST_SIZE + 1)
 SPREAD_VALUES = np.arange(LARGEST_SPREAD + 1)
 BUSIEST_MINUTES = 10
-MINUTES_FROM_MIDNIGHT_TO_OPEN = 18 * 60
-
-
-def build_table(headers, rows):
-    """A Markdown table. The first column is text, the others are numbers."""
-    lines = [format_row(headers[0], headers[1:]), "|---|" + "---:|" * (len(headers) - 1)]
-    for row in rows:
-        lines.append(format_row(row[0], row[1:]))
-    return lines + [""]
-
-
-def number_text(value, decimals):
-    """A number with a fixed number of decimals."""
-    if not np.isfinite(value):
-        return "n/a"
-    return "{:,.{}f}".format(value, decimals)
-
-
-def percent_text(value, decimals=1):
-    """0.123 gives 12.3%."""
-    if not np.isfinite(value):
-        return "n/a"
-    return "{:.{}f}%".format(100 * value, decimals)
-
-
-def duration_text(nanoseconds):
-    """A duration with a readable unit."""
-    if not np.isfinite(nanoseconds):
-        return "n/a"
-    if nanoseconds < 1e6:
-        return "{:.3g} us".format(nanoseconds / 1e3)
-    if nanoseconds < 1e9:
-        return "{:.3g} ms".format(nanoseconds / 1e6)
-    return "{:.3g} s".format(nanoseconds / 1e9)
-
-
-def minute_text(minute):
-    """New York time of a minute of the session. Minute 0 is 18:00."""
-    minute_of_day = (minute + MINUTES_FROM_MIDNIGHT_TO_OPEN) % (24 * 60)
-    return "{:02d}:{:02d}".format(minute_of_day // 60, minute_of_day % 60)
-
-
-def window_groups(results):
-    """Each window alone, then all of them. Returns a list of (name, places)."""
-    groups = [(name, [place]) for place, name in enumerate(results.window_names)]
-    groups.append((ALL, list(range(len(results.window_names)))))
-    return groups
-
-
-def pool(array, market, places):
-    """Adds the counts of all the sessions and of some windows, for one market."""
-    return np.sum(array[:, market][:, places], axis=(0, 1))
 
 
 def action_section(results):
@@ -262,15 +212,6 @@ def move_section(results):
     return lines
 
 
-def minutes_of_window(results, place):
-    """First and last minute of a window, counted from the open."""
-    minutes = []
-    for text in results.config["windows"][place:place + 2]:
-        hours, rest = text.split(":")
-        minutes.append((int(hours) * 60 + int(rest) - MINUTES_FROM_MIDNIGHT_TO_OPEN) % (24 * 60))
-    return minutes[0], minutes[1]
-
-
 def activity_section(results):
     """Tables: activity by window, and the most volatile minutes."""
     lines = ["## 3. Activity during the day", "",
@@ -308,11 +249,14 @@ def build_report(results, figure_names):
              "Written by `scripts/run_eda.py`. Do not edit by hand. The conclusions are in `reports/JOURNAL.md`.", "",
              "Sessions: " + ", ".join(results.session_names) + ". Times are in New York.",
              "One single week, and a volatile one: these numbers are not general.", "",
-             "Not done yet: orders and sweeps (part 4), lead-lag (part 5).", "", "## 1. Description", ""]
+             "Not done yet: lead-lag.", "", "## 1. Description", ""]
     for section in [action_section, size_section, gap_section, spread_section, depth_section, return_section]:
         lines.extend(section(results))
     lines.extend(move_section(results))
     lines.extend(["![Moves and costs](figures/" + figure_names["moves"] + ")", ""])
     lines.extend(activity_section(results))
     lines.extend(["![Activity](figures/" + figure_names["activity"] + ")", ""])
+    lines.extend(order_section(results))
+    lines.extend(["![Time at one price](figures/" + figure_names["stays"] + ")", ""])
+    lines.extend(sweep_section(results))
     return "\n".join(lines)

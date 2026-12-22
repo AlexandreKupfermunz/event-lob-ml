@@ -9,8 +9,10 @@ from src.eda.book_stats import BookStats
 from src.eda.day_windows import build_day_windows, build_window_names
 from src.eda.message_stats import SESSION_MINUTES, MessageStats
 from src.eda.move_stats import MoveStats, measure_moves
+from src.eda.order_stats import OrderStats
 from src.eda.quotes import load_quotes
 from src.eda.return_stats import minute_volatility, sample_returns
+from src.eda.sweep_stats import SweepStats
 
 
 def commission_in_ticks(market):
@@ -19,7 +21,7 @@ def commission_in_ticks(market):
 
 
 class EdaResults:
-    """All the numbers of phase 4, parts 1 to 3."""
+    """All the numbers of phase 4, without the lead-lag."""
 
     def __init__(self, config, session_names):
         self.config = config
@@ -33,6 +35,8 @@ class EdaResults:
         self.messages = MessageStats(symbols, session_count, window_count, config["context_messages"])
         self.book = BookStats(session_count, market_count, window_count, config["depth"])
         self.moves = MoveStats()
+        self.orders = OrderStats(session_count, market_count, window_count, config["distance_limits"])
+        self.sweeps = SweepStats(session_count, market_count, window_count)
         self.returns = {}                   # (session, market, step) -> basis points
         self.volatility = np.full((session_count, market_count, SESSION_MINUTES), np.nan)
 
@@ -76,6 +80,14 @@ def add_market(results, number, market_number, windows, root):
     )
 
 
+def add_orders(results, number, market_number, merged_path, windows):
+    """Adds the lives of the orders and the sweeps of one market."""
+    symbol = results.config["markets"][market_number]["symbol"]
+    for stats in [results.orders, results.sweeps]:
+        stats.add_session(number, market_number, merged_path, symbol, results.messages.symbol_codes,
+                          windows, results.config["block_rows"])
+
+
 def add_session(results, number, root):
     """Adds one session. Returns its number of messages."""
     config = results.config
@@ -85,4 +97,5 @@ def add_session(results, number, root):
     row_count = results.messages.add_session(number, merged_path, windows, config["block_rows"])
     for market_number in range(len(results.market_names)):
         add_market(results, number, market_number, windows, root)
+        add_orders(results, number, market_number, merged_path, windows)
     return row_count

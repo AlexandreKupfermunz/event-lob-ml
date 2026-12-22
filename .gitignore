@@ -21,3 +21,6 @@ checkpoints/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# R
+.Rhistory

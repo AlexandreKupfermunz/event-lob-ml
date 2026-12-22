@@ -15,11 +15,12 @@ import yaml
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.eda.eda_figures import draw_activity, draw_moves  # noqa: E402
+from src.eda.eda_figures import draw_activity, draw_moves, draw_stays  # noqa: E402
 from src.eda.eda_report import build_report  # noqa: E402
 from src.eda.eda_run import EdaResults, add_session, find_sessions  # noqa: E402
 
-FIGURE_NAMES = {"moves": "phase4_moves_costs.png", "activity": "phase4_activity.png"}
+FIGURE_NAMES = {"moves": "phase4_moves_costs.png", "activity": "phase4_activity.png",
+                "stays": "phase4_time_at_price.png"}
 
 
 def load_yaml(path):
@@ -50,6 +51,7 @@ def main():
     figures_dir.mkdir(parents=True, exist_ok=True)
     draw_moves(results, figures_dir / FIGURE_NAMES["moves"])
     draw_activity(results, figures_dir / FIGURE_NAMES["activity"])
+    draw_stays(results, figures_dir / FIGURE_NAMES["stays"])
     report_path = PROJECT_ROOT / config["report_path"]
     report_path.write_text(build_report(results, FIGURE_NAMES), encoding="utf-8")
     print("Report:", report_path)

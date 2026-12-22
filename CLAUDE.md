@@ -44,14 +44,8 @@ The market produces an **event stream**: order adds, cancels, modifications, exe
 
 | Role | Market | Data | Why |
 |---|---|---|---|
-| **Target 1** (built and validated first) | **NQ** (E-mini Nasdaq-100, CME) | **L3 = MBO** (Databento `GLBX.MDP3`) | centralized market: we see the whole flow, order by order, with the exact sequence. Costs about 25 to 30 times lower than BTC perp in relative terms |
+| **Target 1** (built and validated first) | **NQ** (E-mini Nasdaq-100, CME) | **L3 = MBO** (Databento `GLBX.MDP3`) | centralized market: we see the whole flow, order by order, with the exact sequence |
 | **Target 2** (same code, book built right after NQ) | **ES** (E-mini S&P 500, CME) | **L3 = MBO** (same dataset, $5.83 for the prototype week) | NQ and ES influence each other. One shared transformer on the merged stream, one head per market |
-| Input (lead-lag) | BTCUSDT perp (Binance, Bybit) | tick-by-tick trades, free | correlated with NQ during the US session, 24/7 |
-
-Why BTC perp is not the target:
-- Taker round-trip cost is about 11 bp, against about 0.35 to 0.45 bp on NQ (corrected on 2026-12-22 with the real spread). Even after correcting for BTC volatility (2 to 3 times higher), NQ is about 8 to 15 times better in cost / typical move.
-- The historical Bybit book is made of deltas aggregated every 100 ms: the order of events inside the window is lost. This contradicts the project idea.
-- Crypto L3 only exists on spot (Coinbase), with even higher fees.
 
 ### Research hypothesis
 A transformer pre-trained in a **self-supervised** way to predict the next event of the NQ and ES L3 books (like an LLM predicts the next word) learns a representation that:
@@ -59,7 +53,6 @@ A transformer pre-trained in a **self-supervised** way to predict the next event
 2. can be adapted to a precise target (large move, mainly around 8:30 and 9:30 ET),
 3. can be updated continuously to face non-stationarity (continual learning),
 4. benefits from the joint NQ + ES stream: does one shared model beat two separate models? Which market helps the other more, and when? Does this relation change over time?
-5. and, ideally, benefits from BTC as an extra input.
 
 This is **research, not trading**: prediction quality against the baselines comes first. Costs are the second measure (is the effect large enough to matter?).
 
@@ -145,7 +138,6 @@ My DSAI bachelor thesis is probably about **continual learning on time series**.
 
 | Data | Source | Use |
 |---|---|---|
-| BTCUSDT perp trades | Binance `data.binance.vision`, Bybit `public.bybit.com` (free) | lead-lag BTC ↔ NQ |
 | ZN `trades` (CPI / NFP days) | Databento (optional) | rates reaction at 8:30 |
 
 #### Level 3: later
@@ -163,7 +155,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 #### Rejected, and why
 | Source | Reason |
 |---|---|
-| Bybit L2 book as main stream | deltas aggregated every 100 ms, not a real event stream |
+| BTC perp (decision of 2026-12-22: not a target, not an input) | taker round trip about 11 bp, against 0.35 to 0.45 bp on NQ, and the free historical book is aggregated every 100 ms, so the order of the events is lost |
 | Dukascopy | quotes from one broker, no real volume, no aggressor |
 | Hyperliquid | snapshots only, gaps, paid AWS transfer |
 | CME DataMine, Kaiko, Amberdata | too expensive at this stage |
@@ -208,16 +200,11 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 - **Who moves first, NQ or ES?** `ts_recv` alone is not enough below a few ms. The delay from CME to Databento is not the same for the two markets (Thursday: more than 2.9 ms for 1% of the NQ messages, 1.4 ms for ES). When the stream changes market, `ts_event` gives the opposite order in 23% of the cases. Measure each lead-lag with both clocks.
 - **Sunday snapshots since 2025-12-07** (Databento issue tracker, read on 2026-12-22): the `F_SNAPSHOT` flag is missing and the queue order is wrong until the Monday 00:00 UTC snapshot. The prototype week is not concerned. Check the status before buying recent weeks: our snapshot detection would fail.
 
-**Crypto (for the inputs)**
-- Bybit trades: `side` = taker side.
-- Binance: `is_buyer_maker = true` means the **aggressor is the seller**.
-- Fragmentation: each venue sees only part of the flow.
-
 ### 3.5 Storage
 
 ```
 data/raw/databento/<dataset>/<schema>/<symbol>/<start>_<end>.dbn.zst   raw, never modified
-data/raw/{binance,bybit,calendars}/...
+data/raw/calendars/...
 data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/interim/<venue>/<symbol>/{mbo,book_state,queue_position}/<session date>.parquet
 data/interim/CME/NQH5_ESH5/merged/<session date>.parquet   merged NQ + ES stream
@@ -238,8 +225,8 @@ data/tokens/    token sequences
 **Trades**
 `ts_ns | venue | symbol | asset_class | price | size | is_buy_aggressor (bool or null) | trade_id`
 
-**Aggressor events** (grouped trades)
-A new block starts when the timestamp changes **or** when the aggressor side changes. Fields: `ts_ns | venue | symbol | side | total_size | n_prints | n_levels | first_price | last_price`.
+**Aggressive orders** (grouped trades, rule corrected on 2026-12-22)
+One aggressive order = the `T` messages with the same event **and the same `order_id`**: on a `T`, `order_id` is the one of the aggressor. Do not group by time and side: one event can contain several aggressive orders (the next ones are probably stop orders started by the first one). Keep the trades without a side (auctions) apart. Sweep = an aggressive order filled at 2 prices or more. Fields: `ts_ns | venue | symbol | side | total_size | n_prints | n_levels | first_price | last_price`.
 
 **Book state** (after `F_LAST`, one row per event that changes the 10 visible levels)
 `event_index | ts_recv_ns | ofi | bid_added | bid_cancelled | bid_executed | ask_added | ask_cancelled | ask_executed | bid_price_k | bid_size_k | bid_count_k | ask_price_k | ask_size_k | ask_count_k` (k = 0 to 9)
@@ -269,7 +256,7 @@ A new block starts when the timestamp changes **or** when the aggressor side cha
 
 - **Tokenizing** = turning each event into discrete IDs from a finite vocabulary, each ID having a learned embedding.
 - **Factorized tokens**: one embedding table per field, vectors summed.
-- L3 fields: action, side, distance to the best price in ticks (bounded), size (log buckets), queue position (for a cancel or a fill), time delta (log buckets), summarized book state (spread, imbalance at level 1 and levels 1 to 5). Time of day in New York time. Venue and asset class when ES and BTC are added.
+- L3 fields: action, side, distance to the best price in ticks (bounded), size (log buckets), queue position (for a cancel or a fill), time delta (log buckets), summarized book state (spread, imbalance at level 1 and levels 1 to 5). Time of day in New York time. Market (NQ or ES).
 - Special tokens: `[SESSION_START]`, `[ROLL]`, `[GAP]`, `[MACRO_EVENT]`, `[PAD]`.
 - Prices are always **relative** (in ticks), never absolute.
 - Predicting the next token = one **classification** per field (cross-entropy).
@@ -285,7 +272,7 @@ event-lob-ml/
 ├── pyproject.toml
 ├── .env                         DATABENTO_API_KEY (not in git)
 ├── configs/
-│   ├── universe.yaml            target and inputs
+│   ├── universe.yaml            targets
 │   ├── periods.yaml             prototype, full period, final test
 │   └── downloads/               one config per download
 ├── data/                        (not in git)
@@ -344,11 +331,12 @@ event-lob-ml/
 - **Done when**: unit tests are green + figure of a reconstructed book around the NFP.
 
 ### Phase 4: Exploratory statistics
-1. Distribution of the absolute move at 10 s, 1, 5, 15, 60 min, in ticks, separately for 8:30 to 10:30 ET and the rest. From which horizon does the typical move clearly exceed the cost of 0.75 to 1 pt? Use the real spread, not a constant.
+1. Distribution of the absolute move at 10 s, 1, 5, 15, 60 min, in ticks, for each of the 6 parts of the day (cut at 3:00, 8:30, 9:30, 10:30 and 16:00 ET). From which horizon does the typical move clearly exceed the cost of 0.75 to 1 pt? Use the real spread, not a constant.
 2. Volatility and message count per minute of the day (New York time).
 3. Size and frequency of sweeps, order lifetime, cancel rate.
 4. Lead-lag between NQ and ES. The rules are fixed in the journal (2026-12-22), before any result.
-- Order of work: description, moves and costs, activity (done), then orders and sweeps, then lead-lag.
+- Order of work: description, moves and costs, activity, orders and sweeps (done), then lead-lag.
+- The parts of the day are only used to present the statistics. The model is trained on the whole session.
 - **Done when**: `reports/phase4_eda.md`. **This is where we decide the full period and which inputs to buy.**
 
 ### Phase 5: Labels
@@ -356,7 +344,7 @@ event-lob-ml/
 - **Done when**: label distribution and anti-lookahead check.
 
 ### Phase 6: Baseline
-- Features: OFI, flow imbalance, spread, book imbalance, number of orders per level, realized volatility, time, recent returns of ES and BTC.
+- Features: OFI, flow imbalance, spread, book imbalance, number of orders per level, realized volatility, time, recent returns of the other market.
 - Logistic regression, LightGBM.
 - Context test, before building the transformer: LightGBM with features of the last 2048 messages only (A), then with the slow past too, 1 to 30 min (B). Same test set. If B is clearly better at 5 min, the short context misses information.
 - Evaluation: AUC, and above all **mean gain after costs of the top 1%, 2%, 5% of confidence**, walk-forward.
@@ -380,7 +368,7 @@ event-lob-ml/
 ### Phase 9: Probing and fine-tuning
 - Linear probe on frozen embeddings vs the phase 6 baseline.
 - Fine-tuning of head 2 on all horizons, mainly the US open window.
-- **Ablations**: with and without ES, with and without BTC.
+- **Ablations**: joint NQ + ES model against two separate models.
 - **Done when**: honest comparison after costs. A negative result is a result.
 
 ### Phase 10: Continual learning (thesis)
