@@ -159,20 +159,49 @@
 - The first message of the weekly CME snapshot (the `R`) has no `F_SNAPSHOT` flag. The code looked at the first message of the event, so it missed this snapshot. It now looks at the last one. 1 new test.
 - Effect, Monday files only: 702 (NQ) and 7,483 (ES) false rows in `queue_position`, 1 false row in each `book_state`, and 1 event too many in the reports. The book, the checks, the OFI and the spread were right.
 - Found by comparing the number of rows with the number of real A, C, M and F messages. The queue files of the other days are exact.
-- The files must be written again with `--write-states`. Expected rows on Monday: `queue_position` 20,941,535 (NQ) and 16,955,350 (ES), `book_state` 16,919,872 (NQ) and 11,883,378 (ES).
+- The files were written again with `--write-states` and checked (2026-12-22). Rows on Monday, as expected: `queue_position` 20,941,535 (NQ) and 16,955,350 (ES), `book_state` 16,919,872 (NQ) and 11,883,378 (ES).
 
 ### Files of book states (format approved by Alexandre on 2026-12-22)
-- Command: `build_book.py ... --write-states`. Run started on the Mac on 2026-12-22. To check in the next session: 5 files per folder, no `.partial` file.
+- Command: `build_book.py ... --write-states`. Written on the Mac on 2026-12-22 and checked: 5 files per folder, no `.partial` file. Rows for the week: `book_state` 61,181,585 (NQ) and 44,748,644 (ES), `queue_position` 76,375,724 (NQ) and 59,325,989 (ES).
 - `book_state`: one row per event that changes the 10 visible levels (61 M rows for NQ, 45 M for ES). `queue_position`: one row per message A, C, M, F.
 - Measured size for the week: NQ 1.13 GB, ES 0.62 GB. Checked: the 10 levels in the files are equal to the 10 snapshots.
 
 ### Open problems
-- **The old Databento key is not deleted yet.** To do on the Databento portal.
+- The old Databento key is deleted (confirmed by Alexandre on 2026-12-22).
 - Reason of the 5 NQ pauses: probably CME price limits on fast moves. Not confirmed (the `status` schema would tell).
 
 ### Phase 3 run on the Mac, and phase 1 closed (2026-12-22)
-- `pytest`: 50 passed. NQ: 154 seconds. ES: 117 seconds. All 10 sessions without problems, same event counts as the Linux check. Same figure numbers.
+- `pytest`: 50 passed, then 51 with the test of the Sunday snapshot fix. NQ: 154 seconds. ES: 117 seconds. All 10 sessions without problems, same event counts as the Linux check. Same figure numbers.
 - Real cost confirmed by Alexandre on the Billing page: same as the estimates, $7.43 (NQ) and $5.83 (ES), so $13.26. **Phase 1 is done.**
 - The ES download was started by Alexandre. This closes the open problem above.
 - NQ and ES use the same code but have separate files and separate books. **The merged NQ + ES stream is not written yet.** It is the next step.
-- The format of the book state files is approved. Phase 3 is done once the 20 files are written.
+- The format of the book state files is approved. The 20 files are written and checked. **Phase 3 is done** (commit `d56f908`).
+
+## 2026-12-22: Merged NQ + ES stream
+
+### Decisions (approved by Alexandre)
+- One file per session with all the real messages of both markets, and two pointers to the book states. The 10 levels are not copied: it would be about 68 GB before compression.
+- Same `ts_recv`: NQ first. A state of the other market must be strictly older, so this choice gives no information.
+- New column `new_distance_ticks`: where a modified order goes. `distance_ticks` only says where it was. The price changes in about 99% of the `M` of NQ and 87 to 92% of the `M` of ES, so both distances are kept.
+- Orders far from the price are kept. On Thursday, 24% of the A, C and M messages of NQ (9% for ES) are more than 10 ticks behind the best price. To test later: a model without the orders at more than 50 ticks.
+
+### Delivered
+- `src/events/` (schema, market stream, merge, file, checks, report), `scripts/merge_streams.py`, `configs/events/nq_es_prototype_week.yaml`, `tests/test_stream_merge.py` (11 new tests).
+- Report: `reports/merge_NQH5_ESH5.md`.
+
+### Results (Linux check on the full week, then run on the Mac with the same counts)
+- 141,098,982 rows = 79,092,251 (NQ) + 62,006,731 (ES). 65,678 snapshot rows removed, with the `R` of Sunday.
+- 2.13 GB, 59 seconds, checks included. C++ is not needed.
+- Checks on every row: 0 pointer to the future, 0 pointer too old, 0 missing row, `ts_recv` never goes back. For every new order, the pointed book gives the same distance as phase 3.
+- Second check with separate code that does not use `src/`: every message and queue column is equal to the source files on the whole week. A plain row by row replay of 3 parts per session (8.1 million pointers) finds 0 error.
+- 5 instants are shared by NQ and ES in the week. 418,225 times, the market changes inside an event.
+- 135 rows have no NQ state yet and 97 have no ES state yet (start of the sessions).
+- Tests: 61 passed, 1 skipped (MPS) in the Linux check. On the Mac: 62 passed, merge in 42 seconds, 2.14 GB, 0 problem. **The merge is done.**
+
+### Warning for phase 4: the clocks
+- Thursday 02-06: the delay between `ts_event` and `ts_recv` has a median of 0.11 ms for both markets, but 1% of the messages are above 2.9 ms (NQ) and 1.4 ms (ES).
+- When the stream changes market, `ts_event` gives the opposite order in 23% of the cases (median difference 0.09 ms, 1% above 3.6 ms). So a lead-lag below a few ms can be an effect of the clocks. Use both clocks.
+
+### Open problems
+- Databento says that the Sunday snapshots have no `F_SNAPSHOT` flag and a wrong queue order since 2025-12-07. It matters for the choice of the weeks to buy (phase 4).
+- Still open from phase 2: compare the volume with the official CME volume.

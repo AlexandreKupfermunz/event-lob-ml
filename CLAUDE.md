@@ -205,6 +205,8 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 - For the next downloads, end the request at 17:30 ET, not 17:00 ET, to get the cancels of the last close.
 - CME docs use Chicago time. Convert everything to UTC.
 - **Merging NQ and ES**: they come on two different CME channels, so their `sequence` numbers cannot be compared. Merge by `ts_recv`, and keep `event_index` order inside each market. Keep one book per market: an event of one market can arrive in the middle of an event of the other.
+- **Who moves first, NQ or ES?** `ts_recv` alone is not enough below a few ms. The delay from CME to Databento is not the same for the two markets (Thursday: more than 2.9 ms for 1% of the NQ messages, 1.4 ms for ES). When the stream changes market, `ts_event` gives the opposite order in 23% of the cases. Measure each lead-lag with both clocks.
+- **Sunday snapshots since 2025-12-07** (Databento issue tracker, read on 2026-12-22): the `F_SNAPSHOT` flag is missing and the queue order is wrong until the Monday 00:00 UTC snapshot. The prototype week is not concerned. Check the status before buying recent weeks: our snapshot detection would fail.
 
 **Crypto (for the inputs)**
 - Bybit trades: `side` = taker side.
@@ -218,6 +220,7 @@ data/raw/databento/<dataset>/<schema>/<symbol>/<start>_<end>.dbn.zst   raw, neve
 data/raw/{binance,bybit,calendars}/...
 data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/interim/<venue>/<symbol>/{mbo,book_state,queue_position}/<session date>.parquet
+data/interim/CME/NQH5_ESH5/merged/<session date>.parquet   merged NQ + ES stream
 data/tokens/    token sequences
 ```
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
@@ -247,6 +250,15 @@ A new block starts when the timestamp changes **or** when the aggressor side cha
 **Queue position** (one row per message A, C, M, F)
 `event_index | distance_ticks | orders_ahead | contracts_ahead`
 - Read in the book BEFORE the event. -1 = the order was not in the book yet.
+- For an `M`, `distance_ticks` is the OLD place of the order.
+
+**Merged stream** (NQ + ES, all the real messages of a session, no snapshot)
+`ts_recv_ns | symbol | event_index | ts_event_ns | action | side | price_ticks | size | order_id | is_last_in_event | distance_ticks | new_distance_ticks | orders_ahead | contracts_ahead | nq_state_row | es_state_row`
+- Sorted by `ts_recv_ns`. Same time in both markets: NQ first. `event_index` is unique only with `symbol`.
+- `nq_state_row`, `es_state_row`: row number (from 0) in the `book_state` file of the same session. -1 = no state yet in this session.
+- Pointer to the same market: last state before the start of the current event. Pointer to the other market: last state with a strictly smaller `ts_recv_ns`. Never the event in progress.
+- `new_distance_ticks`: for an `M` only, distance of the NEW price to the best price before the event. Null for the other actions.
+- The sha256 of the `book_state` files is in the metadata. Call `verify_state_files` (`src/events/merged_file.py`) before using the pointers. If `book_state` is written again, run the merge again.
 
 **Calendar events**
 `ts_ns | type (CPI, NFP, FOMC, open, close, roll, holiday) | details`

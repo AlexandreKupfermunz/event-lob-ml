@@ -1,0 +1,16 @@
+# Merged NQ + ES stream of the prototype week.
+# Paths are relative to the repo root.
+
+# The order matters only for equal ts_recv: the first market comes first.
+markets:
+  - name: nq                  # gives the column nq_state_row
+    symbol: NQH5
+    input_dir: data/interim/CME/NQH5
+  - name: es
+    symbol: ESH5
+    input_dir: data/interim/CME/ESH5
+
+output_dir: data/interim/CME/NQH5_ESH5/merged
+report_path: reports/merge_NQH5_ESH5.md
+
+block_rows: 500000            # messages per market merged at once

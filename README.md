@@ -44,6 +44,14 @@ uv run python scripts/plot_book.py configs/book/nq_nfp_figure.yaml
 Add `--write-states` to `build_book.py` to write the book states and the queue positions
 (about 1.1 GB for NQ and 0.6 GB for ES).
 
+## Merge NQ and ES into one stream
+
+```bash
+uv run python scripts/merge_streams.py configs/events/nq_es_prototype_week.yaml
+```
+
+It needs the book states of both markets. It writes about 2.1 GB.
+
 ## Tree
 
 ```
