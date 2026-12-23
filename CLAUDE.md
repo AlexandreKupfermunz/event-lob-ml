@@ -253,6 +253,13 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - File: `data/interim/<venue>/<symbol>/labels/<session date>.parquet`.
 - A feature can only use messages with `ts_recv_ns` <= `decision_ts_ns`. Every column after `barrier_ticks` comes from the future.
 - Taker cost = (`spread_ticks` + `exit_spread_ticks`) / 2 + commission. The commission is not in the file.
+- `labels_round1/`: NQ labels of phase 6, round 1. Their shape of the day does not use the validation day. Never mix the two folders.
+
+**Features** (phase 6, one row per second)
+`decision_ts_ns | mid_ticks | minutes_since_open | minutes_to_release | minutes_since_release | spread_ticks | own_* | other_*`
+- File: `data/interim/<venue>/<target symbol>/features/<session date>.parquet`. own = target market, other = the other one.
+- `fast` = time of the last 2048 messages of the target. A number at the end of a name = seconds of past.
+- `mid_ticks` is never a feature. Use `src/features/feature_sets.py` to add the barrier and to build the 5 versions.
 
 **Calendar events**
 `ts_ns | type (CPI, NFP, FOMC, open, close, roll, holiday) | details`
@@ -353,7 +360,9 @@ event-lob-ml/
 ### Phase 6: Baseline
 - Features: OFI, flow imbalance, spread, book imbalance, number of orders per level, realized volatility, time, recent returns of the other market.
 - Logistic regression, LightGBM.
-- Context test, before building the transformer: LightGBM with features of the last 2048 messages only (A), then with the slow past too, 1 to 30 min (B). Same test set. If B is clearly better at 5 min, the short context misses information.
+- Barrier width 0.75. Two rounds of train / validation / test. Main test: NQ, 1 min, 09:30-16:00. The rules are fixed in the journal (2026-12-23), before any result.
+- NQ first, at 1 min and 10 s, with ES as a source of information. 5 versions of the features (0 to 4). ES as a target and the other horizons come later.
+- Context test, before building the transformer: LightGBM with features of the last 2048 messages only (A), then with the slow past too, 10 s to 30 min (B). Same test set. If B is clearly better at 5 min, the short context misses information.
 - Cross-market test: LightGBM with and without the features of the other market, for NQ and for ES, at each horizon, same test set. Does the past of one market help to predict the other, beyond its own past? A negative result is a warning, not a proof: the transformer may find more complex links.
 - Evaluation: AUC, and above all **mean gain after costs of the top 1%, 2%, 5% of confidence**, walk-forward.
 - **Done when**: reference table.

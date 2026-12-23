@@ -1,0 +1,49 @@
+# Phase 6: LightGBM on NQ, versions 0 to 4. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-23). Do not change them after a result.
+
+model: lightgbm
+boosting:
+  leaf_counts: [7, 15]              # the choice is made on the validation day, 4 tries
+  windows_per_leaf: [50, 200]       # windows that do not overlap, without the mirror
+  learning_rate: 0.03
+  most_trees: 1000
+  patience: 50                      # stop after 50 trees without progress on the validation day
+  feature_share: 0.5
+  row_share: 0.5
+  seed: 1
+decision_interval_seconds: 1
+
+# The same versions of this model are the reference.
+reference_model: logistic
+reference_predictions_dir: data/predictions/NQH5/logistic
+
+market: NQ
+features_dir: data/interim/CME/NQH5/features
+predictions_dir: data/predictions/NQH5/lightgbm
+report_path: reports/phase6_lightgbm.md
+
+barrier_multiple: 0.75
+commission_ticks: 1.0                     # $5 per round trip, assumption
+versions: [0, 1, 2, 3, 4]
+
+rounds:
+  - name: "1"
+    labels_dir: data/interim/CME/NQH5/labels_round1
+    training: ["2025-02-03", "2025-02-04"]
+    validation: "2025-02-05"
+    test: "2025-02-06"
+  - name: "2"
+    labels_dir: data/interim/CME/NQH5/labels
+    training: ["2025-02-03", "2025-02-04", "2025-02-05"]
+    validation: "2025-02-06"
+    test: "2025-02-07"
+
+tests:
+  - {name: "Main test", horizon_seconds: 60, window: ["09:30", "16:00"]}
+  - {name: "Second test", horizon_seconds: 10, window: ["09:30", "10:30"]}
+
+top_shares: [0.01, 0.02, 0.05]
+comparisons: [[1, 0], [2, 1], [3, 1], [4, 2]]    # first version against the second one
+block_seconds: 900
+draw_count: 10000
+seed: 1

@@ -44,6 +44,26 @@ class FirstReach:
         rows[found_level == NOT_FOUND] = NOT_FOUND
         return rows
 
+    def maximum_between(self, first_rows, last_rows):
+        """Largest value of the rows [first, last], both included.
+
+        Only a few blocks are read: rows 1 to 6 = row 1, block 2-3, block 4-5, row 6.
+        """
+        left = np.array(first_rows, dtype=np.int64)
+        right = np.asarray(last_rows, dtype=np.int64) + 1
+        result = np.full(len(left), -np.inf, dtype=np.float32)
+        for maxima in self.levels:
+            is_open = left < right
+            takes_left = np.flatnonzero(is_open & ((left & 1) == 1))
+            result[takes_left] = np.maximum(result[takes_left], maxima[left[takes_left]])
+            left[takes_left] += 1
+            takes_right = np.flatnonzero(is_open & ((right & 1) == 1))
+            right[takes_right] -= 1
+            result[takes_right] = np.maximum(result[takes_right], maxima[right[takes_right]])
+            left = left >> 1
+            right = right >> 1
+        return result
+
     def _climb(self, rows, targets):
         """Skips larger and larger blocks. Moves `rows` to the first block that reaches the target."""
         found_level = np.full(len(rows), NOT_FOUND, dtype=np.int64)
@@ -90,6 +110,19 @@ class PricePath:
         """Last known mid price at each time. NaN before the first quote."""
         rows = np.searchsorted(self.ts_ns, times_ns, side="right") - 1
         return np.where(rows >= 0, self.mid[rows], np.nan)
+
+    def high_low_between(self, start_ns, end_ns):
+        """Highest and lowest mid price from start to end. The price already there at the start counts.
+
+        NaN when there is no quote yet at the start.
+        """
+        first_rows = np.searchsorted(self.ts_ns, start_ns, side="right") - 1
+        last_rows = np.searchsorted(self.ts_ns, end_ns, side="right") - 1
+        is_known = first_rows >= 0
+        first_rows = np.maximum(first_rows, 0)
+        highs = self._upward.maximum_between(first_rows, last_rows)
+        lows = -self._downward.maximum_between(first_rows, last_rows)
+        return np.where(is_known, highs, np.nan), np.where(is_known, lows, np.nan)
 
     def first_touch(self, times_ns, start_mids, barriers):
         """Row of the first touch of each barrier, strictly after each time.

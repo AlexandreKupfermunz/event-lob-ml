@@ -1,0 +1,27 @@
+# Phase 6: classic features to predict NQ. ES is only a source of information.
+# Paths are relative to the repo root.
+
+target:
+  name: NQ
+  symbol: NQH5
+  state_dir: data/interim/CME/NQH5/book_state
+other:
+  name: ES
+  symbol: ESH5
+  state_dir: data/interim/CME/ESH5/book_state
+
+# Order of the symbols in the merged files, and name of each market in their metadata.
+merged_dir: data/interim/CME/NQH5_ESH5/merged
+merged_names: {NQH5: nq, ESH5: es}
+
+calendar_path: configs/calendars/macro_releases.yaml
+output_dir: data/interim/CME/NQH5/features
+report_path: reports/phase6_features.md
+
+decision_interval_seconds: 1        # same decisions as the labels
+fast_messages: 2048                 # last messages of the target market
+block_rows: 1000000                 # messages read at once
+
+# The report describes the features on these sessions only: they are training days in both rounds.
+report_sessions: ["2025-02-03", "2025-02-04"]
+report_window: ["09:30", "16:00"]

@@ -1,0 +1,28 @@
+# Phase 6, round 1: NQ labels with a shape of the day fitted on Monday and Tuesday only.
+# The files of nq_es_prototype_week.yaml use Wednesday too: it is the validation day of round 1.
+# Paths are relative to the repo root.
+
+report_path: reports/phase6_labels_round1.md
+
+markets:
+  - name: NQ
+    symbol: NQH5
+    state_dir: data/interim/CME/NQH5/book_state
+    output_dir: data/interim/CME/NQH5/labels_round1
+    dollars_per_tick: 5.0
+    commission_dollars: 5.0
+    horizons_seconds: [10, 60]
+
+training_sessions: ["2025-02-03", "2025-02-04"]
+
+decision_interval_seconds: 1
+barrier_multiples: [0.75]
+
+volatility:
+  step_seconds: 10
+  lookback_seconds: 1800
+  minimum_seconds: 600
+  profile_bin_seconds: 900
+
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+report_windows: ["09:30-10:30", "10:30-16:00"]

@@ -436,3 +436,148 @@ All the numbers come from `reports/phase4_eda.md`. One week, and a volatile one.
 ### Limits
 - 410,685 decisions at 1 min are only about 6,845 windows without overlap. Tests must use the second number.
 - Latency is not included. It is part of the backtest (phase 11), but at 10 s it can remove the gain.
+
+## 2026-12-23: Phase 6, rules fixed before any result
+
+### Decisions (approved by Alexandre)
+- **Barrier width: 0.75.** Chosen on the balance of the labels and the costs, not on the result of a model. The other widths are not tested in phase 6: keeping the best of 3 would be multiple testing.
+- **Two rounds:**
+
+| Round | Training | Validation | Test |
+|---|---|---|---|
+| 1 | 02-03, 02-04 | 02-05 | 02-06 |
+| 2 | 02-03 to 02-05 | 02-06 | 02-07 (NFP) |
+
+- **The shape of the day is fitted again in each round, on its own training days.** The current label files use 02-03 to 02-05: right for round 2, not for round 1 (02-05 is its validation day).
+- **Four versions, same rows and same test:** (1) own market, last 2048 messages. (2) = 1 + slow past, 1 to 30 min. (3) = 1 + other market. (4) = both.
+- **Main test:** NQ, 1 min, decisions from 09:30 to 16:00.
+- **Second test:** NQ, 10 s, 09:30-10:30, top 5% of confidence (the ambition of 70%). The confidence threshold is fixed on the validation day.
+- **Everything else is exploratory** (4 versions, 2 markets, 3 or 5 horizons = 32 models per round). No conclusion is drawn from it.
+- **Main measure:** quality of the probabilities (log loss), against a naive model that always gives the label frequencies of the training days. The gain after costs comes second: too noisy on two days.
+- Every try goes in the journal. A result that looks too good is first treated as a leak from the future.
+- One week is a test of the pipeline, not a proof: 2 test days, one of them with an NFP.
+
+## 2026-12-23: Phase 6, features and model settings, fixed before any result
+
+### Decisions (approved by Alexandre)
+- **NQ first, at 1 min and 10 s.** NQ is cheaper to trade than ES (break-even at 1 min, 10:30-16:00: 58.1% against 66.6%). ES is only a source of information for now. ES as a target and the other horizons come later. So 5 models x 2 horizons per round, not 32.
+- **The 2048 messages are those of the market itself**, not of the merged stream. In the merged stream, the window of NQ would depend on the activity of ES, so version 1 would already know something about ES. The other market is read over the same time.
+- **Rule changed: 10 s and 30 s are added to the slow past** (it was 1 to 30 min). Reason, measured on 02-04 and 02-05: 2048 NQ messages last 2.5 s (09:30-10:30) and 6.6 to 7.7 s (10:30-16:00), so nothing described the past between a few seconds and 1 min.
+- **Version 0 added**: time, calendar, spread and barrier only. It shows what is possible without any order flow.
+- These 5 base features are in all the versions. The barrier is one of them: it defines the question.
+- Number of features: 5, 19, 43, 35 and 85 (versions 0 to 4). Version 4 = 2 + the fast and the slow past of the other market.
+- Questions: 3 against 1, and 4 against 2 (does ES help?). 2 against 1 (does the slow past help?).
+- Never used as a feature: price level, date, day of the week. With 2 or 3 training days, the model would learn the days by heart.
+- **Calendar**: only NFP, CPI and FOMC count as major. Then the feature is constant on the training days of this week: it can have no effect. JOLTS (Tuesday 10:00) would only teach "Tuesday 10:00". Dates checked on the BLS site.
+- **LightGBM**: 4 tries per model, the same for every version: 7 or 15 leaves, and at least 50 or 200 independent windows per leaf (at 1 min, 50 windows = 3,000 rows). Choice and early stopping on the log loss of the validation day.
+- **Mirror**: each training row is copied with up and down exchanged, so the model cannot learn the trend of the week. Limit: a real difference between rises and falls is lost.
+- **Overlapping trades**: one position at a time. The signals before the exit are ignored.
+- Confidence = |P(up) - P(down)|. The limits of 1%, 2% and 5% are fixed on the validation day.
+- Error intervals: blocks of 15 min, so 26 blocks per test day at 09:30-16:00. They will be wide.
+- The log loss is cut in two parts: barrier touched or not, then up or down. Beating the naive model is not a proof that the direction is predicted.
+
+## 2026-12-23: Phase 6, step 1, features of NQ
+
+### Delivered
+- `src/features/`, `src/calendars/macro_calendar.py`, `scripts/build_features.py`, `configs/features/`, `configs/calendars/macro_releases.yaml`, `tests/test_features.py` (14 new tests). Report: `reports/phase6_features.md`.
+- Small additions to existing code: `sweep_stats.py` gives the event and the side of each aggressive order, `price_path.py` gives the highest and lowest price of a window.
+- One file per session, one row per second. The moves are in basis points in the file. They are divided by the barrier later, because the barrier depends on the horizon and on the round. No model is trained, no label is used.
+- Linux check on the full week: 121 passed, 1 skipped (MPS). 25 seconds, 2.4 GB of memory, about 105 MB of files. C++ is not needed. Then run on the Mac: 122 passed, about 15 seconds, same files.
+
+### Checks
+- **No look at the future, on the real files.** The merged file and the two `book_state` files were cut at one instant, then all the features were computed again. 3 cuts: Friday 10:00:00, Friday 08:30:02 (NFP), Thursday 14:37:11, also in the middle of a second. Every value before the cut is exactly the same, for all the columns. Control: a leak of 1 second added on purpose is seen.
+- Second check with separate code (no `src/`): 600 random decisions, 5 sessions, 80 features, 48,000 values. Largest relative difference: 0.0000001 (rounding of the file).
+- Mid price and spread are equal to those of the label files, for every decision at 10 s and 1 min.
+- Mirror: the features of a market with up and down exchanged are the same features with the sign changed.
+
+### Choices made while coding
+- An aggressive order is known only at the end of its event. Before that, we cannot know if it has finished.
+- A flow with no trade gives 0. A slow window longer than the age of the session gives an empty value: only in the first 30 minutes after 18:00.
+- For the other market, the duration of the window is replaced by its number of messages: the duration would be the same number twice.
+
+### Seen in the data
+- **`gap_imbalance` is almost useless in the main test.** On 02-03 and 02-04, the first 5 levels of ES have no hole (at most 0.1% of the time), and those of NQ rarely at 10:30-16:00 (0.7% to 13%). At night, NQ has holes 41% to 69% of the time. The feature is kept: the list was fixed before.
+
+## 2026-12-23: Phase 6, last settings, fixed before any result
+
+The features were built again on the Mac: 122 tests passed, about 15 seconds, files equal to the Linux check. These settings are usual choices made by Claude, written before the first model. The settings of LightGBM are fixed now too, so the results of the logistic regression cannot change them.
+
+- **Training**: the 5 versions are trained on the whole session, one row per second. The model is not trained again on the validation day before the test.
+- **Purging**: nothing to remove. Each session is entirely in one group, a label never crosses the close, and no feature looks into the previous session.
+- **Logistic regression**: 3 classes. 4 strengths of L2 penalty on the mean loss: 0.0001, 0.001, 0.01, 0.1. Features centered and scaled on the training rows, limited to 5 standard deviations, empty value = the mean. Time of day as sine and cosine, logarithm of the spreads and of the barrier: a straight line cannot use them well otherwise.
+- **LightGBM**: learning rate 0.03, at most 1,000 trees, stop after 50 trees without progress, half of the features and half of the rows for each tree, seed 1. The mirror rows are not independent, so the smallest leaf is counted in original rows: 50 windows at 1 min = 3,000 rows, so 6,000 with the mirror.
+- **Choice** of the penalty and of the tree settings: log loss on the whole validation session.
+- **Skill** = (log loss of the naive model - log loss of the model) / log loss of the naive model. 0 = naive. It is cut in size (touched or not) and direction. The two parts add up exactly.
+- **Trades**: the limit of confidence comes from the validation day, in the same part of the day as the test. A trade is won if its gain after costs is positive.
+- **Error intervals**: 95%, 10,000 random draws of blocks of 15 min, the two test days together: 52 blocks for the main test. The second test has only 8 blocks: its interval is not reliable.
+
+## 2026-12-23: Phase 6, step 2, logistic regression on NQ
+
+### Delivered
+- `src/training/` (`decision_rows.py`, `baseline_run.py`), `src/models/logistic.py`, `src/evaluation/`, `scripts/run_baseline.py`, `configs/models/nq_logistic.yaml`, `configs/labels/nq_round1.yaml`, `tests/test_baseline.py` (11 new tests). Report: `reports/phase6_logistic.md`.
+- Labels of round 1 in `labels_round1`, with the shape of the day of 02-03 and 02-04 only. About 9% of the 1 min labels are different from those of round 2, so the new files were needed.
+- Linux check: 132 passed, 1 skipped (MPS). 54 seconds, 2.1 GB of memory. Then run on the Mac: 133 passed, same settings chosen, same skill (0.01 point of difference at most). A few trades are different, see step 3.
+- Tries: 4 penalties x 5 versions x 2 horizons x 2 rounds = 80 models. The settings were not changed after the result.
+
+### Results (2 test days, 02-06 and 02-07)
+
+| Skill against the naive model | Main test (1 min, 09:30-16:00) | Second test (10 s, 09:30-10:30) |
+|---|---|---|
+| Version 0 | 1.18% [0.42, 2.01] | 1.48% [0.45, 2.50] |
+| Version 1 | 2.94% [1.82, 4.14] | 4.79% [2.12, 8.10] |
+| Version 2 | 2.94% [1.63, 4.32] | 5.19% [2.37, 8.89] |
+| Version 3 | 3.38% [2.09, 4.78] | 5.16% [3.04, 7.89] |
+| Version 4 | 2.98% [1.60, 4.43] | 5.44% [2.75, 9.00] |
+
+- **All the skill is in the size, not in the direction.** Direction part of the main test: between -0.12% and -0.55% for versions 1 to 4, so slightly worse than the naive model. AUC of the direction: 0.486 to 0.513.
+- The order flow helps to predict if a barrier is touched: version 1 against 0 = +1.76% [0.94, 2.64]. The two strongest weights are the time of the last 2048 messages (a fast market) and the size of the barrier.
+- Slow past (2 against 1): 0.00% [-0.37, 0.38]. No help seen in a linear model.
+- **ES (3 against 1): +0.44% [0.10, 0.78], in the size only.** Not confirmed by 4 against 2: +0.03% [-0.33, 0.40]. Round 1: 0.20% [-0.26, 0.68], round 2: 0.67% [0.21, 1.16]. A hint, not a result.
+- **No version earns money.** Main test: the mean gain after costs is negative in the 12 cases, between -3.0 and -6.7 ticks per trade. Before costs, it is between -2.9 and +0.6 ticks, for a cost of about 4 ticks.
+- **The ambition of 70% is far.** Second test, top 5%: 47% to 50% of won trades. Best of the 12 cases: 56%, on 87 trades, and it still loses 4.0 ticks per trade.
+
+### Checks
+- Separate code (no `src/`): same skill for the 20 models. Same number of trades and same gains in 8 cases. A model fitted again with another program gives the same probabilities (mean difference 0.0002).
+- Placebo: training labels moved by 2 hours. Version 1 against 0 falls from +1.76% to -0.33% (main test), and from +3.30% to +0.20% (second test). So the skill comes from the link between features and labels, and not from the pipeline.
+- Mistake found in the first report: version 0 had trades, but nothing in it makes a difference between up and down, so P(up) - P(down) was only a rounding noise. The report now shows no trade for version 0. No other number changed.
+
+### Limits
+- A linear model cannot see a link such as "the flow matters only when the spread is small". LightGBM can.
+- 2 test days, one with an NFP. The second test has 8 blocks: its intervals are not reliable.
+
+## 2026-12-23: Phase 6, step 3, LightGBM on NQ, and conclusions
+
+### Delivered
+- `src/models/boosting.py`, `configs/models/nq_lightgbm.yaml`, 2 new tests. Reports: `reports/phase6_lightgbm.md`, and the summary `reports/phase6_baseline.md`.
+- Linux check: 134 passed, 1 skipped (MPS). LightGBM: about 35 minutes on 2 cores. Then run on the Mac (2026-12-23): 135 passed, logistic about 3 minutes, LightGBM about 10 minutes. Same skill and same intervals as the Linux check for the two models, same trades for LightGBM. One row of trades differs in the logistic report (770 trades against 771). **Phase 6 is done for NQ.**
+- Tries: 4 settings x 5 versions x 2 horizons x 2 rounds = 80 models, with the settings written before the first result.
+- **Change after a result, in the logistic regression**: the solver is more precise (tolerance 1e-7 instead of 1e-4). Reason: the Mac and Linux gave the same skill but not exactly the same trades. It is not a setting of the model. The skill does not change (0.02 point at most), the gains per trade move by 0.8 tick at most, and all of them stay negative. It is slower: 9 minutes on 2 cores.
+- scikit-learn 1.10 is now the minimum version: it renames the parameter `C` to `alpha`.
+
+### Results, skill against the naive model
+
+| Version | Logistic, 1 min | LightGBM, 1 min | Logistic, 10 s | LightGBM, 10 s |
+|---|---|---|---|---|
+| 0 | 1.18% | 1.27% | 1.48% | 3.21% |
+| 1 | 2.94% | 2.57% | 4.78% | 4.39% |
+| 2 | 2.94% | 2.33% | 5.19% | 4.96% |
+| 3 | 3.38% | 2.45% | 5.16% | 3.72% |
+| 4 | 2.98% | 2.42% | 5.46% | 4.23% |
+
+- **LightGBM is not better than the logistic regression.** At 1 min it is worse for version 3: -0.93% [-1.45, -0.43]. More freedom does not help with 2 or 3 training days.
+- **The direction is still not predicted.** Direction part of LightGBM at 1 min: between -0.24% and 0.00%.
+- **ES: the hint is not confirmed.** LightGBM, 3 against 1: -0.12% [-0.44, 0.20]. 4 against 2: +0.09% [-0.24, 0.45].
+- **Slow past: no help seen** at 1 min. 2 against 1: -0.24% [-0.94, 0.44].
+- **No trade rule earns money**: the mean gain after costs is negative in the 48 cases (2 models, 2 tests, 4 versions, 3 shares). The best one, LightGBM version 3 at 10 s, top 5%: 55.0% of won trades, -0.63 tick [-2.46, 1.21], 229 trades. It is the best of 48, on 8 blocks: not a result.
+
+### Checks
+- Separate code (no `src/`): same skill for the 40 chosen models.
+- Placebo, 1 min, labels of the training and validation days moved by 2 hours. Skill against the naive model: -1.02% (version 0), -0.20% (version 1), +0.10% (version 3), against 1.27%, 2.57% and 2.45% with the true labels. So no sign of a leak.
+- **But the placebo is a warning on the comparisons.** In the placebo, version 1 is still better than version 0 by +0.82% [0.22, 1.42], and version 3 better than version 1 by +0.30% [-0.04, 0.64], without any true link. Probable reason: version 0 learns a false shape of the day, and more features hide a part of this mistake. So a difference below about 1% between two LightGBM versions proves nothing here, even when its interval does not contain 0. The +0.44% of ES in the logistic regression must be read with the same caution.
+
+### Conclusions of phase 6 for NQ
+1. The pipeline works, from the messages to the gain after costs.
+2. The recent order flow says something about the size of the next move, not about its direction.
+3. The features of ES and of the slow past bring nothing that can be proven with one week. It is not a proof that they are useless.
+4. **Reference for the transformer, chosen on the validation days and not on the test:** logistic regression, version 3, at 1 min (best validation loss in the two rounds). At 10 s, the best one is not the same in the two rounds: logistic version 3, then LightGBM version 4. The transformer is compared with both.
+5. Not done: ES as a target, and the horizons 30 s, 5 min and 15 min. They are exploratory, and one week gives too few windows at 5 and 15 min.

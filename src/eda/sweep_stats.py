@@ -36,6 +36,8 @@ class AggressiveOrders:
     span_ticks: np.ndarray        # distance between the first and the last price
     is_first: np.ndarray          # False = another aggressive order comes before in the same event
     is_older: np.ndarray          # its order_id is smaller than the one of the first order of the event
+    event: np.ndarray             # number of its event, see EventCounter
+    side: np.ndarray              # code of the side of the aggressor
 
 
 def read_trades(path, symbol, symbol_codes, windows, block_rows):
@@ -89,6 +91,8 @@ def group_trades(trades):
         span_ticks=price[ends] - price[starts],
         is_first=first_messages == first_of_event,
         is_older=order_id[starts] < trades["order_id"][first_of_event],
+        event=event[starts],
+        side=trades["side"][positions][starts],
     )
 
 

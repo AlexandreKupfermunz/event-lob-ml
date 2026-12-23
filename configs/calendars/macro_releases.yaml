@@ -1,0 +1,14 @@
+# US macro numbers of the prototype week. Times are in New York.
+# Source: https://www.bls.gov/schedule/2025/02_sched.htm (read on 2026-12-23).
+#
+# Only the major numbers are used by the features: NFP, CPI and FOMC.
+# The others are written here to explain a strange minute, not to train a model.
+# Not checked yet, so not in the list: the numbers that are not from the BLS (ISM, jobless claims...).
+
+major_types: ["NFP", "CPI", "FOMC"]
+
+releases:
+  - {date: "2025-02-04", time: "10:00", type: "JOLTS"}
+  - {date: "2025-02-05", time: "10:00", type: "METRO_EMPLOYMENT"}
+  - {date: "2025-02-06", time: "08:30", type: "PRODUCTIVITY"}
+  - {date: "2025-02-07", time: "08:30", type: "NFP"}
