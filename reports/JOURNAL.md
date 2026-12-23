@@ -771,3 +771,20 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 3. Then the 250 summaries, with exactly the same test as in phase 9. The difference says if they help.
 - Reason: after about 500 messages, the past almost stops helping to predict the next message. So the summaries must be judged on the price, not on the next message.
 - The rules of the test of the summaries are written here before any result of phase 9.
+
+## 2026-12-23: Phase 8, step 4, medium model, and choice of the size
+
+### Results on the validation day 02-05 (NQ alone, bits per message)
+
+| | Small (2.4 M) | Medium (5.6 M) | Best reference |
+|---|---|---|---|
+| Every message | 6.159 | 5.986 | 8.090 |
+| First message of each event | 6.643 | 6.457 | 8.651 |
+
+- **Size kept: medium.** It wins 0.173 bit against the small one, and 0.05 were needed. All the rules of success are reached.
+- 22,020 steps, about 1 h 47. Training 5.984, validation 5.986: no learning by heart, but the margin is smaller than for the small model (6.200 and 6.159).
+- The large model is not tried: the rule was fixed before (too few messages per parameter).
+- Same picture for the past: 6.006 with 201 to 500 messages read, 5.987 with 1,501 to 2,048.
+- Separate code (no `src/`): 5.982 +/- 0.040 on 400 sequences, and same losses when the data is really cut before the message to guess.
+- **Phase 8 is done for NQ alone, round 1.** Round 2 (training 02-03 to 02-05, validation 02-06) uses the same settings and this size: `configs/training/pretraining_round2.yaml`, to run on the Mac. Nothing is chosen on 02-06, except the moment of the stop.
+- These losses say nothing about the price.
