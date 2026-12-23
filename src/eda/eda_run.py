@@ -21,7 +21,7 @@ def commission_in_ticks(market):
 
 
 class EdaResults:
-    """All the numbers of phase 4, without the lead-lag."""
+    """All the numbers of phase 4."""
 
     def __init__(self, config, session_names):
         self.config = config

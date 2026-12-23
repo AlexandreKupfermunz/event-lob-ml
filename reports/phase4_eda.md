@@ -5,7 +5,7 @@ Written by `scripts/run_eda.py`. Do not edit by hand. The conclusions are in `re
 Sessions: 2025-02-03, 2025-02-04, 2025-02-05, 2025-02-06, 2025-02-07. Times are in New York.
 One single week, and a volatile one: these numbers are not general.
 
-Not done yet: lead-lag.
+The lead-lag is not measured: see the journal (2026-12-22).
 
 ## 1. Description
 

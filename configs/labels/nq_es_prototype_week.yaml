@@ -1,0 +1,35 @@
+# Phase 5: triple barrier labels of the prototype week.
+# Paths are relative to the repo root.
+
+report_path: reports/phase5_labels.md
+
+markets:
+  - name: NQ
+    symbol: NQH5
+    state_dir: data/interim/CME/NQH5/book_state
+    output_dir: data/interim/CME/NQH5/labels
+    dollars_per_tick: 5.0
+    commission_dollars: 5.0       # round trip, assumption to check with a broker. Used in the report only.
+    horizons_seconds: [10, 30, 60, 300, 900]
+  - name: ES
+    symbol: ESH5
+    state_dir: data/interim/CME/ESH5/book_state
+    output_dir: data/interim/CME/ESH5/labels
+    dollars_per_tick: 12.5
+    commission_dollars: 5.0
+    horizons_seconds: [60, 300, 900]      # 10 s is too short for ES (phase 4)
+
+# The shape of the day is fitted on these sessions only. The others check it.
+training_sessions: ["2025-02-03", "2025-02-04", "2025-02-05"]
+
+decision_interval_seconds: 1
+barrier_multiples: [0.5, 0.75, 1.0]       # barrier = multiple x expected move
+
+volatility:
+  step_seconds: 10                # moves used to measure the volatility
+  lookback_seconds: 1800          # 30 minutes of past
+  minimum_seconds: 600            # no label before 10 minutes of past
+  profile_bin_seconds: 900        # one value of the profile every 15 minutes
+
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+report_windows: ["09:30-10:30", "10:30-16:00"]

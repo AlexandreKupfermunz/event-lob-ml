@@ -291,7 +291,7 @@
 ### Delivered
 - `src/eda/`: `order_rows.py`, `order_life.py`, `order_stats.py`, `order_report.py`, `sweep_stats.py`, `sweep_report.py`, `report_text.py` (helpers moved out of `eda_report.py`). `tests/test_order_stats.py` (13 new tests).
 - Same script and same report, sections 4 and 5. New figure: `phase4_time_at_price.png`.
-- Linux check on the full week: 92 passed, 1 skipped (MPS). 47 seconds, 3.1 GB of memory. C++ is not needed. **To run on the Mac.**
+- Linux check on the full week: 92 passed, 1 skipped (MPS). 47 seconds, 3.1 GB of memory. C++ is not needed. Then run on the Mac: 93 passed, 32 seconds, same report as the Linux check (commit `f5ab601`).
 - Second check with separate code (DuckDB, without `src/`, moves found from the price, events found from `ts_event`), both markets, 5 sessions: same counts of lives, stays and incomplete orders, same shares. The medians agree within the width of a histogram bin (about 2.3%). The only difference: 14 (NQ) and 18 (ES) aggressive orders are "first" in one code and "follower" in the other, because two events can share the same `ts_event`. The totals are equal.
 - Volume: first orders + followers + auctions = 2,733,119 NQ contracts, the T volume of phase 2.
 
@@ -318,3 +318,121 @@
 - The time since the last message of the same order, and "moved or not", carry information that an `M` alone does not show.
 - The T messages of one aggressive order are one decision. Its number of levels can be one field.
 - These are descriptions. Nothing here shows that the price can be predicted.
+
+## 2026-12-22: No lead-lag measure in phase 4
+
+### Decision (approved by Alexandre)
+- **The lead-lag is dropped before any result on real data.** The rules written above (parts 1 to 3) are not used.
+- Reasons: it is not an input of the model, which must learn the links between NQ and ES alone, from the messages. The horizons go from 10 s to 15 min, so a few ms matter little. Below 5 ms the clocks cannot decide anyway.
+- **The useful question moves to phase 6**: does the past of one market help to predict the other, beyond its own past? LightGBM with and without the features of the other market, at each horizon, same test set.
+- The final test stays in phase 9: one joint model against two separate models.
+- If a strange result appears later at a very short horizon, the rules above can be used again.
+
+### Left in phase 4
+- Conclusions of the phase, then the choice of the weeks to buy (dates, number, price). Nothing is bought without the approval of Alexandre.
+- Before that: check the status of the Databento problem on the Sunday snapshots since 2025-12-07.
+
+## 2026-12-22: Phase 4, conclusions
+
+All the numbers come from `reports/phase4_eda.md`. One week, and a volatile one. No new market statistic was computed.
+
+### Measured
+- **Horizons, NQ.** Break-even hit rate at 09:30-10:30: 60.2% (10 s), 54.3% (1 min), 51.8% (5 min), 51.5% (15 min). At 10:30-16:00: 66.4%, 56.9%, 53.1%, 52.0%.
+- **Horizons, ES.** Higher everywhere: 58.8% (1 min) and 53.4% (5 min) at 09:30-10:30, 63.1% and 56.0% at 10:30-16:00.
+- **08:30-09:30 is not a good window by itself**: NQ needs 61.6% at 1 min and 58.3% at 5 min, more than 10:30-16:00. The week has one NFP, so the minutes after a macro number are not measured well.
+- **The activity jumps at 9:30**: about 9 times more NQ messages than in 08:30-09:30, and 2.3 times more volatility.
+- The size of the moves has a memory (autocorrelation 0.31 to 0.37). The direction has almost none up to 1 min.
+
+### Priorities
+1. Main horizons: **1 min and 5 min**. 15 min is kept, but it gives few independent windows (455 per week). 10 s is kept as a test of the signal, not as a trading horizon. 60 min is dropped.
+2. Main moments to report: **09:30-10:30, then 10:30-16:00**. 8:30 is kept as an event (macro days), not as a daily window. Training still uses the whole session.
+
+### What it changes
+- **Labels (phase 5).** (a) A volatility computed on the past only is too low just after 9:30: correct it with the usual profile of the day, fitted on the training set. (b) Use the real spread at the entry. (c) ES moves 1 to 2 ticks at 10 s: no trading label for ES at 10 s. (d) Add a label for the size of the move, next to the direction.
+- **Features (phase 6).** Spread, time of day, past volatility and OFI on several windows (1 s to 30 min), other market. OFI alone, in a linear model, explains at most 0.3% of the next 10 s: do not expect much from it alone. To test: counts of orders instead of sizes for NQ (96.9% of the new orders are for 1 contract).
+- **Tokenizer (phase 7).** Size buckets per market. The 7 groups of distance as a start. Time since the last message of the same order. One aggressive order = one decision, with its number of levels. 2048 messages last 1.1 s at 09:30-10:30: the summary of the old past is needed to even see 1 min.
+
+### Assumed, not measured
+- Commission of $5 per round trip. Execution at the quoted price, with no latency and no slippage.
+- Break-even supposes that being right does not depend on the size of the move.
+- The followers are stop orders.
+
+### What one volatile week cannot say
+- If the spread of NQ is 2 to 3 ticks in a calm market. If the order of the horizons stays the same: calm weeks have smaller moves, so higher break-even rates are possible.
+- The effect of CPI, FOMC, rolls and holidays. The stability from month to month, which is the subject of phase 10.
+- **If anything can be predicted.** Phase 4 says what is needed, not what is possible.
+
+### How many windows a test needs (computed, not measured)
+- Standard error of a hit rate near 50% = 50% / square root of the number of trades, if the trades are independent. This is optimistic.
+- 3 test weeks, 5 min, 09:30-10:30: 180 windows, 3.7 points. 09:30-16:00: 1,170 windows, 1.5 points. 1 min, 09:30-16:00: 5,850 windows, 0.65 points. The top 5% of these: 292 trades, 2.9 points.
+- So 5 min at the open alone cannot be proven with a few weeks. The main test must use 1 min and 5 min on 09:30-16:00.
+
+### Databento, checked again on 2026-12-22
+- **Sunday snapshots: still "fix in progress"**, no date given. All the weeks since 2025-12-07 are concerned. The Monday 00:00 UTC snapshot is right, so the book can start from it. This loses 1 hour of Sunday evening in winter and 2 in summer. Our code does not do it yet.
+- 2026-07-30: data degraded on all channels, issue closed after a planned regeneration. To confirm with `metadata.get_dataset_condition` (free) before buying this week.
+- Credits: $125, 6 months. A batch job is paid once and can be downloaded again for 30 days.
+- Price found from our two files: $1.80 per GiB of uncompressed MBO. The price of a week depends only on its number of messages. A more active week than the prototype costs more.
+
+### Open
+- Choice of the weeks: decided just below. Nothing is bought.
+
+## 2026-12-22: Weeks to buy (plan B) and role of the 10 s horizon
+
+### Decision (approved by Alexandre)
+- **Plan B: 13 new weeks, one every 7 weeks.** Not bought now: the pipeline is finished on the prototype week first. The credits expire about June 2027, so the purchase must be done before.
+- Rule, fixed before any price was seen: start at 2025-02-02, step of 7 weeks. A week with a US holiday or a degraded day is replaced by the next one. New contract from the Monday before the third Friday of the expiry month.
+- Weeks, by their Sunday:
+  - Training: 2025-02-02 (prototype), 2025-03-23, 2025-05-11, 2025-07-06, 2025-08-17, 2025-10-05, 2025-11-30, 2026-01-11, 2026-03-01.
+  - Validation: 2026-04-19, 2026-06-07.
+  - Final test, never looked at before phase 11: 2026-07-26, 2026-09-13, 2026-11-01.
+- If it is too expensive, remove training weeks in this order: 2025-05-11, 2025-10-05, 2026-01-11. Never "the most expensive one": it would remove the volatile weeks.
+- Estimate at the price of the prototype: $172, so about $61 above the credits. The exact price (`get_cost`) must be approved before any download.
+
+### 10 s for NQ (question of Alexandre)
+- The conclusions above said that 10 s is not a trading horizon. Too strong for NQ at 09:30-10:30: the break-even is 60.2%. **NQ at 10 s, 09:30-10:30, stays a candidate.** Outside this hour the bar is 66% or more.
+- A hit rate of 70% on every window needs an R2 of about 35%. On the top 5% of confidence, about 5% is enough. OFI alone gives at most 0.3%. These numbers suppose normal returns: orders of magnitude only.
+- So 70% can only be a goal on a small selection of trades. It is not a result, and not a target to tune for: the measure stays the gain after costs.
+- At 10 s, latency and slippage matter much more than at 1 min. Not in the numbers above.
+
+### Two additions (approved by Alexandre)
+- **Horizon of 30 s added, for NQ only.** Break-even at 09:30-10:30: about 56%. This is an estimate from the 10 s and 1 min moves, to measure in phase 5. The horizons are now 10 s, 30 s, 1, 5 and 15 min.
+- **Ambition: 70% of winning trades on the top 5% of confidence, NQ at 10 s, 09:30-10:30.** With the mean move and cost of the prototype week, this is about +3.6 ticks ($18) per trade, before latency and slippage. It supposes that the hit rate does not depend on the size of the move.
+- It is a goal, not a forecast. The model is not tuned or stopped on this number. The choice is made on the gain after costs, on validation data.
+- The top 5% is about 18 windows of 10 s per day in this hour, so about 270 in the 3 test weeks: error of about 3 points on the hit rate. The confidence threshold is fixed on validation data, never on the test.
+
+## 2026-12-22: Phase 5, labels
+
+### Method
+- One decision per second. Label = first barrier touched by the mid price: up, down or neither. The real spreads at the entry and at the exit are kept in the file, the commission is not.
+- Barrier = width x expected move. Expected move = volatility of the last 30 minutes (moves of 10 s), corrected with the usual shape of the day (one value per 15 minutes).
+- The shape is fitted on Monday to Wednesday only. Thursday and Friday check it. The 30 minutes were compared with 5, 10, 60 and 120 minutes on Monday to Wednesday only: 10 and 30 minutes are the best, almost equal.
+- Second label for the size of the move: realized volatility during the horizon.
+- A label never crosses the close. `src/labels/splits.py` has the purging and the embargo, for phase 6.
+
+### Delivered
+- `src/labels/`, `scripts/build_labels.py`, `configs/labels/nq_es_prototype_week.yaml`, `tests/test_labels.py` (15 new tests). Report: `reports/phase5_labels.md`.
+- Linux check on the full week: 107 passed, 1 skipped (MPS). 9 seconds, 1.9 GB of memory, 114 MB of files. C++ is not needed. Then run on the Mac (2026-12-23): 108 passed, about 6 seconds, same row counts as the Linux check.
+- Second check with separate code (no `src/`, plain walk on the raw book states): 15,000 random labels, both markets, 5 sessions. Barrier, label, exit time, exit move and spreads: 0 difference.
+- Anti-lookahead on the real data: all the prices of Friday after 10:00 were changed. 0 barrier and 0 finished label changed before 10:00.
+
+### Results (one single week, and a volatile one)
+- **The shape of the day is needed.** NQ, 09:30-09:35, new sessions: the real move is 2.88 times the expected one without it, 1.33 with it. Only 10 minutes of data, so not precise.
+- **It fails at 8:30 on Friday (NFP)**: 1.70 with the shape, 1.38 without. The shape was fitted on 3 days without such a number. The macro calendar must be a feature in phase 6.
+- **Width.** NQ, 09:30-10:30:
+
+| Horizon | Neither, 0.5 | Neither, 0.75 | Neither, 1.0 | Break-even, 0.5 | Break-even, 0.75 | Break-even, 1.0 |
+|---|---|---|---|---|---|---|
+| 10 s | 5.9% | 25.5% | 46.5% | 65.7% | 62.3% | 61.2% |
+| 30 s | 5.6% | 23.3% | 44.3% | 59.2% | 57.2% | 56.5% |
+| 1 min | 4.7% | 22.0% | 42.9% | 56.5% | 55.1% | 54.6% |
+| 5 min | 3.2% | 21.5% | 47.3% | 53.1% | 52.4% | 52.1% |
+
+- **Width 0.75 is proposed**: about 38% up, 38% down, 24% neither. 0.5 costs too much. 1.0 gains about 1 point or less, but almost half of the labels say nothing. The files contain the 3 widths. To be confirmed by Alexandre.
+- Up and down are balanced on the whole session. At 09:30-10:30, 5 and 15 min are not (NQ, 15 min: 48% up, 29% down): only 5 mornings, so this is the trend of the week, not a rule.
+- **30 s measured for NQ** with the method of phase 4: break-even 55.7% at 09:30-10:30, 59.7% at 10:30-16:00. It confirms the estimate of 56%.
+- The ambition of 70% at 10 s with the barrier of width 0.75: 0.4 x 15.7 - 3.9 = about +2.4 ticks per trade ($12), and not +3.6 as with the full move. Before latency and slippage.
+- ES at 1 min, whole session, width 0.75: 48% of the barriers are smaller than 2 costs. ES at 1 min makes sense only in the day session.
+
+### Limits
+- 410,685 decisions at 1 min are only about 6,845 windows without overlap. Tests must use the second number.
+- Latency is not included. It is part of the backtest (phase 11), but at 10 s it can remove the gain.

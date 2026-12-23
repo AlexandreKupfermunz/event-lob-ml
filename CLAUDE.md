@@ -76,10 +76,11 @@ head 2 -> expected gain - cost > buffer ? -> long, short or nothing (backtest on
 
 1. **Head 1, pre-training**: predict only the next event, at every position. The goal is not to trade this prediction. The goal is a good state vector.
 2. **Head 2, fine-tuning**: predict directly which barrier is touched first within a horizon. It does not generate the events in between.
-3. **Several horizons**: 10 s, 1 min, 5 min, 15 min, one output each. We look for where the signal exists and where it survives costs.
+3. **Several horizons**: 10 s, 30 s (NQ only), 1 min, 5 min, 15 min, one output each. We look for where the signal exists and where it survives costs.
 4. **Barriers are not fixed in points**: they scale with the horizon and with the current volatility, computed on the past only.
 5. **Decision rule**: expected gain = P(up) x barrier - P(down) x barrier - cost (long side, "neither" counted as 0 at first). Trade only if it is above a buffer. The buffer is chosen on validation data, never on the test.
-6. **Size**: 1 contract. Position sizing and meta-labeling (a second model that filters the signals) come later, if there is a signal.
+6. **Ambition for NQ at 10 s, 09:30-10:30**: 70% of winning trades on the top 5% of confidence. A goal, not a forecast. Never tune or stop the model on this number: the choice is made on the gain after costs, on validation data.
+7. **Size**: 1 contract. Position sizing and meta-labeling (a second model that filters the signals) come later, if there is a signal.
 
 **Cost does not shrink with the horizon.** Break-even hit rate = 50% + cost / (2 x barrier), if one barrier is always touched. Median absolute NQ move on the prototype week (one volatile week, trade prices, so 10 s is slightly overestimated). Break-even for a cost of 0.75 to 1 pt:
 
@@ -164,7 +165,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 
 - **Prototype: the same week of MBO for NQ and ES**, from Sunday 2025-02-02 18:00 ET to Friday 2025-02-07 17:00 ET (2025-02-02 23:00 UTC to 2025-02-07 22:00 UTC). Both are downloaded and normalized. The files start at 2025-02-02 00:00 UTC to include the weekly CME book snapshot. Contracts **NQH5** and **ESH5** (March 2025), no roll during the week. The week contains the NFP of Friday 02-07 at 8:30 ET and a Sunday open with a large gap (tariff announcements over the weekend). The whole pipeline is validated on it, for both markets.
 - **Prototype extension** (not bought): the rest of February 2025, for NQ and ES (CPI on Wednesday 02-12, holiday on 02-17).
-- **Full period**: to decide in phase 4, with the same dates for NQ and ES (the merged stream needs both). Estimated price: $7.43 (NQ) + $5.83 (ES) = $13.26 per week. 12 continuous months would be about $690: out of budget. The total budget ($125 of credits + $100) is about 17 weeks, prototype included. Main option: spaced weeks, for example one per month (about $159 for 12 months). It must contain at least one quarterly roll and several regimes.
+- **Full period: plan B, chosen on 2026-12-22, not bought yet.** 13 spaced weeks, one every 7 weeks, same dates for NQ and ES (the merged stream needs both). Dates, split and rules in the journal. The pipeline is finished on the prototype week first. Estimated price: $7.43 (NQ) + $5.83 (ES) = $13.26 per week. 12 continuous months would be about $690: out of budget. The total budget ($125 of credits + $100) is about 17 weeks, prototype included. Main option: spaced weeks, for example one per month (about $159 for 12 months). It must contain at least one quarterly roll and several regimes.
 - **"Continuous" means inside a week.** Between two spaced weeks, the model sees a `[GAP]` and the book starts again from a snapshot.
 - **Final test**: the last 6 months of the full period (only the bought weeks), for both markets, never touched before phase 11.
 
@@ -197,7 +198,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 - For the next downloads, end the request at 17:30 ET, not 17:00 ET, to get the cancels of the last close.
 - CME docs use Chicago time. Convert everything to UTC.
 - **Merging NQ and ES**: they come on two different CME channels, so their `sequence` numbers cannot be compared. Merge by `ts_recv`, and keep `event_index` order inside each market. Keep one book per market: an event of one market can arrive in the middle of an event of the other.
-- **Who moves first, NQ or ES?** `ts_recv` alone is not enough below a few ms. The delay from CME to Databento is not the same for the two markets (Thursday: more than 2.9 ms for 1% of the NQ messages, 1.4 ms for ES). When the stream changes market, `ts_event` gives the opposite order in 23% of the cases. Measure each lead-lag with both clocks.
+- **Who moves first, NQ or ES?** `ts_recv` alone is not enough below a few ms. The delay from CME to Databento is not the same for the two markets (Thursday: more than 2.9 ms for 1% of the NQ messages, 1.4 ms for ES). When the stream changes market, `ts_event` gives the opposite order in 23% of the cases. Any claim about which market moves first must hold with both clocks.
 - **Sunday snapshots since 2025-12-07** (Databento issue tracker, read on 2026-12-22): the `F_SNAPSHOT` flag is missing and the queue order is wrong until the Monday 00:00 UTC snapshot. The prototype week is not concerned. Check the status before buying recent weeks: our snapshot detection would fail.
 
 ### 3.5 Storage
@@ -246,6 +247,12 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - Pointer to the same market: last state before the start of the current event. Pointer to the other market: last state with a strictly smaller `ts_recv_ns`. Never the event in progress.
 - `new_distance_ticks`: for an `M` only, distance of the NEW price to the best price before the event. Null for the other actions.
 - The sha256 of the `book_state` files is in the metadata. Call `verify_state_files` (`src/events/merged_file.py`) before using the pointers. If `book_state` is written again, run the merge again.
+
+**Labels** (phase 5, one row per decision, horizon and barrier width, one decision per second)
+`decision_ts_ns | horizon_seconds | barrier_multiple | mid_ticks | spread_ticks | expected_move_ticks | barrier_ticks | label (1 up, -1 down, 0 neither) | exit_ts_ns | exit_move_ticks | exit_spread_ticks | end_move_ticks | future_volatility_ticks`
+- File: `data/interim/<venue>/<symbol>/labels/<session date>.parquet`.
+- A feature can only use messages with `ts_recv_ns` <= `decision_ts_ns`. Every column after `barrier_ticks` comes from the future.
+- Taker cost = (`spread_ticks` + `exit_spread_ticks`) / 2 + commission. The commission is not in the file.
 
 **Calendar events**
 `ts_ns | type (CPI, NFP, FOMC, open, close, roll, holiday) | details`
@@ -334,19 +341,20 @@ event-lob-ml/
 1. Distribution of the absolute move at 10 s, 1, 5, 15, 60 min, in ticks, for each of the 6 parts of the day (cut at 3:00, 8:30, 9:30, 10:30 and 16:00 ET). From which horizon does the typical move clearly exceed the cost of 0.75 to 1 pt? Use the real spread, not a constant.
 2. Volatility and message count per minute of the day (New York time).
 3. Size and frequency of sweeps, order lifetime, cancel rate.
-4. Lead-lag between NQ and ES. The rules are fixed in the journal (2026-12-22), before any result.
-- Order of work: description, moves and costs, activity, orders and sweeps (done), then lead-lag.
+- Order of work: description, moves and costs, activity, orders and sweeps (all done), then the conclusions and the choice of the weeks to buy.
+- No lead-lag measure (decision of 2026-12-22, before any result). It is not an input of the model, and a few ms matter little at 10 s to 15 min. The useful question moves to phase 6.
 - The parts of the day are only used to present the statistics. The model is trained on the whole session.
 - **Done when**: `reports/phase4_eda.md`. **This is where we decide the full period and which inputs to buy.**
 
 ### Phase 5: Labels
-- Triple barrier at 10 s, 1, 5 and 15 min. Barriers scale with the horizon and past volatility (see section 1), and are compared with costs. Future realized volatility, US open subset, purging and embargo.
+- Triple barrier at 10 s, 30 s (NQ only), 1, 5 and 15 min. No trading label for ES at 10 s. Barriers scale with the horizon and past volatility (see section 1), and are compared with costs. Future realized volatility, US open subset, purging and embargo.
 - **Done when**: label distribution and anti-lookahead check.
 
 ### Phase 6: Baseline
 - Features: OFI, flow imbalance, spread, book imbalance, number of orders per level, realized volatility, time, recent returns of the other market.
 - Logistic regression, LightGBM.
 - Context test, before building the transformer: LightGBM with features of the last 2048 messages only (A), then with the slow past too, 1 to 30 min (B). Same test set. If B is clearly better at 5 min, the short context misses information.
+- Cross-market test: LightGBM with and without the features of the other market, for NQ and for ES, at each horizon, same test set. Does the past of one market help to predict the other, beyond its own past? A negative result is a warning, not a proof: the transformer may find more complex links.
 - Evaluation: AUC, and above all **mean gain after costs of the top 1%, 2%, 5% of confidence**, walk-forward.
 - **Done when**: reference table.
 

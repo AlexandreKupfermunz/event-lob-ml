@@ -249,7 +249,7 @@ def build_report(results, figure_names):
              "Written by `scripts/run_eda.py`. Do not edit by hand. The conclusions are in `reports/JOURNAL.md`.", "",
              "Sessions: " + ", ".join(results.session_names) + ". Times are in New York.",
              "One single week, and a volatile one: these numbers are not general.", "",
-             "Not done yet: lead-lag.", "", "## 1. Description", ""]
+             "The lead-lag is not measured: see the journal (2026-12-22).", "", "## 1. Description", ""]
     for section in [action_section, size_section, gap_section, spread_section, depth_section, return_section]:
         lines.extend(section(results))
     lines.extend(move_section(results))
