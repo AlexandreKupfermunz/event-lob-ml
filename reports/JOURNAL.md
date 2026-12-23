@@ -736,3 +736,38 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - The model learns 2,048 messages by heart (CPU): from 23.1 to 0.00 bits, in float32 and in bfloat16. To run on the Mac too.
 - Separate code (no `src/`): the transformer is computed by hand from the saved weights. Same loss: 7.598 on every message, 7.984 on the first of each event.
 - Real sizes: about 2,200 steps per pass. The validation counts each of the 12,969,180 NQ messages of 02-05 once.
+
+## 2026-12-23: Phase 8, step 3, small model trained on the Mac
+
+### Results on the validation day 02-05 (NQ alone, 12,969,180 messages, bits per message)
+
+| | Small transformer | Best reference | Gain |
+|---|---|---|---|
+| Every message | 6.159 | 8.090 | 1.931 |
+| First message of each event | 6.643 | 8.651 | 2.008 |
+
+- **All the rules of success are reached**: more than 0.3 bit below the reference on both lines, and below it in the 6 parts of the day (gain of 1.8 to 2.3 bits). Report: `reports/phase8_pretraining.md`.
+- The largest gains are in the distance (0.69 bit) and in the time (0.56 bit).
+- **No sign of learning by heart**: training 6.200, validation 6.159 at the last measure.
+- 10 passes, 22,020 steps, about 55 minutes. The stop rule was never used, and the last pass still wins a little (0.006 bit). The learning rate is almost at its lowest value there, so this does not say what a longer training would give.
+- **The next message depends mostly on the recent past**: 7.86 bits with 1 message read, 6.33 with 21 to 50, 6.18 with 201 to 500, 6.16 with 1,501 to 2,048. After about 500 messages, the gain is 0.02 bit. It says nothing about the past needed to predict the price at 1 min.
+
+### Checks (the result looks very good, so a leak was searched first)
+- Separate code (no `src/`), transformer computed by hand from the saved weights, 400 sequences spread over the day: 6.155 +/- 0.042 bits, against 6.159 for the full day.
+- 60 predictions made again with the data really cut before the message to guess: same losses (largest difference 0.00003 bit).
+- With the past of another moment of the day, the loss goes up to 17.0 bits: the model does use the past.
+- On the Mac: the model learns by heart in float32 and in bfloat16 (0.00 bit).
+
+### What it does not prove
+- Nothing about the price. A good part of the gain can come from the habits of the trading programs (typical times and distances). Phase 9 is the test.
+- One validation day, one seed. The reference reads only one message, so it is not a strong opponent.
+
+### Next
+- The medium model, with the same settings. It is kept only if it wins at least 0.05 bit.
+
+### Order of the next steps (approved by Alexandre)
+1. Medium model, then choice of the size.
+2. Phase 9 with the simple version (2048 messages, no summary).
+3. Then the 250 summaries, with exactly the same test as in phase 9. The difference says if they help.
+- Reason: after about 500 messages, the past almost stops helping to predict the next message. So the summaries must be judged on the price, not on the next message.
+- The rules of the test of the summaries are written here before any result of phase 9.
