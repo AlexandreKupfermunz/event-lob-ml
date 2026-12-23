@@ -60,6 +60,17 @@ uv run python scripts/run_eda.py configs/eda/nq_es_prototype_week.yaml
 
 It needs the merged stream. It writes `reports/phase4_eda.md` and its figures.
 
+## Pre-train the transformer (phase 8)
+
+```bash
+uv run python scripts/measure_references.py configs/training/references.yaml
+uv run python scripts/check_memory.py configs/training/pretraining.yaml
+caffeinate -i uv run python scripts/pretrain.py configs/training/pretraining.yaml small
+uv run python scripts/report_pretraining.py configs/training/pretraining.yaml
+```
+
+It needs the tokens (`scripts/build_tokens.py`). Run the same `pretrain.py` command again to go on after a stop.
+
 ## Tree
 
 ```

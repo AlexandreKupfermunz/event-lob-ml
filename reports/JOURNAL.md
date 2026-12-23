@@ -698,3 +698,41 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 
 ### Open, to be decided by Alexandre after the speed test
 - Chained or separate heads, choice of the sequences, size, duration and stopping rule, NQ alone or NQ + ES first. The rules are written here before the first real training.
+
+## 2026-12-23: Phase 8, step 2, rules of the pre-training, fixed before the first real training
+
+### Decisions (approved by Alexandre)
+1. **Stream**: NQ alone, round 1. Training on 02-03 and 02-04, validation on 02-05. Thursday 02-06 is not read.
+2. **Chained heads**: action, side, distance, new distance, size, time. Fields without value stay in the loss, with no special rule.
+3. **Size**: small first (2.4 M), then medium (5.6 M). The medium one is kept only if it wins at least 0.05 bit on the validation day. No large model: 3 messages per parameter is too few.
+4. **Sequences**: each session is cut in blocks of 2048 messages, and the blocks are shuffled. Each message is seen about once per pass. The cuts move at each pass. No correction for the time of day: 09:30-10:30 weighs 22%, the night (18:00-03:00) 12%, and 09:30-16:00 73%.
+5. **Duration**: at most 10 passes, 8 sequences per step, so about 22,000 steps. The validation day is measured every half pass. Stop after 2 passes without a gain of at least 0.005 bit. The best model is kept.
+6. **Measure**: every message of the validation day once, with at least 1024 messages of past (except at the start of the session). The references are measured on the same messages.
+7. **Success**: at least 0.3 bit below the best reference (previous message, chained), on every message (8.09) and on the first message of each event (8.65). It must also be below the reference in each part of the day.
+
+- The limits of 0.05, 0.005 and 0.3 bit are choices, not results.
+- The validation day chooses the size and the stop, so its loss is a little too good.
+- The loss is also given by length of the past. If it stops falling after a few hundred messages, a context of 2048 does not help to predict the next message.
+- Before the real training: the model must learn a small piece by heart, in float32 and in bfloat16.
+
+### Code of the pre-training, and settings fixed before the first real training
+- Delivered: `scripts/check_memory.py`, `scripts/pretrain.py`, `scripts/report_pretraining.py`, `configs/training/pretraining.yaml`, in `src/training/`: `blocks.py`, `stop_rule.py`, `optimizer.py`, `message_validation.py`, `pretraining_run.py`, `memory_check.py`, `pretraining_results.py`, `device.py`, and `src/evaluation/pretraining_report.py`. 15 new tests in `tests_torch/`.
+- Settings: AdamW, highest learning rate 0.001, warm-up of 500 steps, then half a cosine down to 0.0001 at pass 10, weight decay 0.01, gradients limited to 1, bfloat16, seed 1.
+- One save every half pass. A stopped training goes on with the same command, and gives exactly the same weights as one that was not stopped (test on the CPU).
+
+**Tries for the learning rate** (Linux, CPU, small model, context 512, 4 passes on 0.7 M NQ messages of 02-04, measured on the next 0.17 M messages of 02-04). The validation day is not used.
+
+| Learning rate | Every message | First of event |
+|---|---|---|
+| 0.0003 | 7.94 | 8.31 |
+| 0.001 | 7.60 | 7.98 |
+| 0.003 | 7.50 | 7.87 |
+| Best reference, same messages | 8.21 | 8.61 |
+
+- 0.001 is kept, although 0.003 is better here. This try has 1,224 steps, the real training about 22,000: a high rate helps a short training most, and is less stable in a long one. This is a judgement, not a result.
+- These numbers are not a result of phase 8: training and measure are a few minutes apart on the same day.
+
+**Checks**
+- The model learns 2,048 messages by heart (CPU): from 23.1 to 0.00 bits, in float32 and in bfloat16. To run on the Mac too.
+- Separate code (no `src/`): the transformer is computed by hand from the saved weights. Same loss: 7.598 on every message, 7.984 on the first of each event.
+- Real sizes: about 2,200 steps per pass. The validation counts each of the 12,969,180 NQ messages of 02-05 once.

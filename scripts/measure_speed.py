@@ -19,8 +19,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.tokenizer.token_file import open_session  # noqa: E402
 from src.tokenizer.vocabulary import load_vocabulary  # noqa: E402
+from src.training.device import choose_device  # noqa: E402
 from src.training.speed_report import build_report  # noqa: E402
-from src.training.speed_test import SpeedTest, choose_device  # noqa: E402
+from src.training.speed_test import SpeedTest  # noqa: E402
 from src.training.stream_fields import find_stream_rows  # noqa: E402
 
 

@@ -11,11 +11,10 @@ import numpy as np
 import torch
 
 from src.models.event_transformer import EventTransformer, ModelSettings, count_parameters
+from src.training.device import MPS, use_precision, wait_for_device
 from src.training.sequences import cut_sequences, field_sizes, split_questions
 from src.training.stream_fields import list_input_fields, list_target_fields
 
-MPS = "mps"
-PRECISIONS = {"float32": None, "bfloat16": torch.bfloat16}
 BATCHES_KEPT = 8                      # different batches, so the model does not always see the same one
 LARGEST_LOSS_DIFFERENCE = 1e-3        # in nats, between the CPU and the GPU in float32
 
@@ -33,19 +32,6 @@ class SpeedResult:
     reading_speed: float = float("nan")       # without learning
     memory_gb: float = float("nan")
     problem: str = ""
-
-
-def choose_device():
-    """The Apple GPU when it exists."""
-    if torch.backends.mps.is_available():
-        return MPS
-    return "cpu"
-
-
-def wait_for_device(device):
-    """Waits until the GPU has finished."""
-    if device == MPS:
-        torch.mps.synchronize()
 
 
 def read_memory_gb(device):
@@ -93,8 +79,7 @@ class SpeedTest:
 
     def compute_loss(self, model, batch, precision):
         """Mean loss of a message."""
-        dtype = PRECISIONS[precision]
-        with torch.autocast(self.device, dtype=dtype, enabled=dtype is not None):
+        with use_precision(self.device, precision):
             losses = model(batch[0], batch[1])
         return losses.sum(dim=2).mean()
 
