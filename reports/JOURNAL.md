@@ -788,3 +788,12 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Separate code (no `src/`): 5.982 +/- 0.040 on 400 sequences, and same losses when the data is really cut before the message to guess.
 - **Phase 8 is done for NQ alone, round 1.** Round 2 (training 02-03 to 02-05, validation 02-06) uses the same settings and this size: `configs/training/pretraining_round2.yaml`, to run on the Mac. Nothing is chosen on 02-06, except the moment of the stop.
 - These losses say nothing about the price.
+
+## 2026-12-23: Phase 8, step 5, round 2, NQ alone
+
+- Medium model, training 02-03 to 02-05, validation 02-06, same settings as round 1. 29,930 steps, about 2 h 20 on the Mac. Report: `reports/phase8_pretraining_round2.md`.
+- **Every message: 5.868 bits, reference 8.129. First message of each event: 6.300, reference 8.658.** All the rules of success are reached, in the 6 parts of the day too.
+- The gain against the reference is 2.26 bits, against 2.10 in round 1. The day is not the same, so this does not prove that one more training day helps.
+- Training 5.895, validation 5.868: no learning by heart. The stop rule was never used.
+- Separate code (no `src/`): 5.879 +/- 0.037 on 400 sequences, and same losses when the data is really cut before the message to guess.
+- **The two models of NQ alone are ready for phase 9** (one seed). Friday 02-07 was not read.
