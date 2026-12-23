@@ -1,0 +1,61 @@
+# Phase 7: tokens of the merged NQ + ES stream. Paths are relative to the repo root.
+# Rules: reports/JOURNAL.md, 2026-12-23. If something changes here, change the version too.
+
+version: v1
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+output_dir: data/tokens/CME/NQH5_ESH5/v1
+report_path: reports/phase7_tokenizer.md
+
+merged_dir: data/interim/CME/NQH5_ESH5/merged
+markets:                             # same order as in the merged files
+  - {name: NQ, symbol: NQH5, merged_name: nq, state_dir: data/interim/CME/NQH5/book_state}
+  - {name: ES, symbol: ESH5, merged_name: es, state_dir: data/interim/CME/ESH5/book_state}
+
+# The bounds see these sessions only: they are training days in both rounds.
+training_sessions: ["2025-02-03", "2025-02-04"]
+min_group_share: 0.001               # a smaller group is merged with a neighbour
+
+# Upper bounds of the groups BEFORE merging. A group holds the values above the previous bound,
+# up to its own bound. A last group without upper bound is always added.
+#   per_market: each market has its own bounds and its own numbers.
+#   symmetric:  the bounds are absolute values, the negative side is the mirror of the positive side.
+#   pooled:     the two fields are counted together and get the same bounds.
+candidate_bounds:
+  distance:
+    bounds: [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 50, 100, 200, 300, 400, 1000]
+  new_distance:
+    bounds: [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 50, 100, 200, 300, 400, 1000]
+  size:
+    per_market: true
+    bounds: [1, 2, 3, 4, 5, 7, 10, 20, 50, 100, 200, 500]
+  gap_ns: &durations                 # 0, then 1-2-5 steps from 1 microsecond to 1,000 seconds
+    bounds: [0, 1.0e+3, 2.0e+3, 5.0e+3, 1.0e+4, 2.0e+4, 5.0e+4, 1.0e+5, 2.0e+5, 5.0e+5,
+             1.0e+6, 2.0e+6, 5.0e+6, 1.0e+7, 2.0e+7, 5.0e+7, 1.0e+8, 2.0e+8, 5.0e+8,
+             1.0e+9, 2.0e+9, 5.0e+9, 1.0e+10, 2.0e+10, 5.0e+10, 1.0e+11, 2.0e+11, 5.0e+11, 1.0e+12]
+  market_gap_ns: *durations
+  order_age_ns: *durations
+  orders_ahead:
+    per_market: true
+    bounds: [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 50, 100, 200]
+  spread:
+    per_market: true
+    bounds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 30, 50, 100]
+  best_bid_size:
+    per_market: true
+    pooled: best_size
+    bounds: [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 50, 100, 200, 500]
+  best_ask_size:
+    per_market: true
+    pooled: best_size
+    bounds: [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 50, 100, 200, 500]
+  imbalance:                         # in thousandths, levels 1 to 5
+    symmetric: true
+    bounds: [100, 300, 500, 700, 900]
+  mid_move:                          # in half ticks
+    per_market: true
+    symmetric: true
+    bounds: [0, 1, 2, 3, 4, 8]
+  minute_of_session:                 # 0 = 18:00 New York. Below 0: before the open
+    bounds: [-1, 29, 59, 89, 119, 149, 179, 209, 239, 269, 299, 329, 359, 389, 419, 449, 479, 509, 539,
+             569, 599, 629, 659, 689, 719, 749, 779, 809, 839, 869, 899, 929, 959, 989, 1019, 1049, 1079,
+             1109, 1139, 1169, 1199, 1229, 1259, 1289, 1319, 1349, 1379]

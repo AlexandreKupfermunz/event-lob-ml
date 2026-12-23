@@ -1,0 +1,510 @@
+{
+ "version": "v1",
+ "training_sessions": [
+  "2025-02-03",
+  "2025-02-04"
+ ],
+ "min_group_share": 0.001,
+ "market_names": [
+  "NQ",
+  "ES"
+ ],
+ "fields": {
+  "market": {
+   "role": "target",
+   "id_count": 4,
+   "categories": [
+    "NQ",
+    "ES"
+   ]
+  },
+  "action": {
+   "role": "target",
+   "id_count": 11,
+   "categories": [
+    "[SESSION_START]",
+    "[GAP]",
+    "[ROLL]",
+    "A",
+    "C",
+    "M",
+    "T",
+    "F",
+    "N"
+   ]
+  },
+  "side": {
+   "role": "target",
+   "id_count": 4,
+   "categories": [
+    "A",
+    "B"
+   ]
+  },
+  "distance": {
+   "role": "target",
+   "id_count": 23,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      20,
+      50,
+      100,
+      200,
+      300,
+      400,
+      1000
+     ]
+    }
+   ]
+  },
+  "new_distance": {
+   "role": "target",
+   "id_count": 21,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      20,
+      50,
+      100,
+      200,
+      300,
+      400
+     ]
+    }
+   ]
+  },
+  "size": {
+   "role": "target",
+   "id_count": 20,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      10
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 9,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      20,
+      50,
+      200
+     ]
+    }
+   ]
+  },
+  "gap_ns": {
+   "role": "target",
+   "id_count": 21,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      0,
+      1000,
+      2000,
+      5000,
+      10000,
+      20000,
+      50000,
+      100000,
+      200000,
+      500000,
+      1000000,
+      2000000,
+      5000000,
+      10000000,
+      20000000,
+      50000000,
+      100000000,
+      200000000
+     ]
+    }
+   ]
+  },
+  "market_gap_ns": {
+   "role": "target",
+   "id_count": 20,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      0,
+      5000,
+      10000,
+      20000,
+      50000,
+      100000,
+      200000,
+      500000,
+      1000000,
+      2000000,
+      5000000,
+      10000000,
+      20000000,
+      50000000,
+      100000000,
+      200000000,
+      500000000
+     ]
+    }
+   ]
+  },
+  "order_age_ns": {
+   "role": "detail",
+   "id_count": 29,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      5000,
+      10000,
+      20000,
+      50000,
+      100000,
+      200000,
+      500000,
+      1000000,
+      2000000,
+      5000000,
+      10000000,
+      20000000,
+      50000000,
+      100000000,
+      200000000,
+      500000000,
+      1000000000,
+      2000000000,
+      5000000000,
+      10000000000,
+      20000000000,
+      50000000000,
+      100000000000,
+      200000000000,
+      500000000000,
+      1000000000000
+     ]
+    }
+   ]
+  },
+  "orders_ahead": {
+   "role": "detail",
+   "id_count": 24,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 11,
+     "upper_bounds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      15,
+      20,
+      30,
+      50
+     ]
+    }
+   ]
+  },
+  "size_change": {
+   "role": "detail",
+   "id_count": 5,
+   "categories": [
+    "smaller",
+    "same",
+    "larger"
+   ]
+  },
+  "is_last_in_event": {
+   "role": "detail",
+   "id_count": 4,
+   "categories": [
+    "no",
+    "yes"
+   ]
+  },
+  "spread": {
+   "role": "context",
+   "id_count": 20,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      12,
+      15,
+      20
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 16,
+     "upper_bounds": [
+      1,
+      2,
+      3
+     ]
+    }
+   ]
+  },
+  "best_bid_size": {
+   "role": "context",
+   "id_count": 25,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      15
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 11,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      15,
+      20,
+      30,
+      50,
+      100,
+      200
+     ]
+    }
+   ]
+  },
+  "best_ask_size": {
+   "role": "context",
+   "id_count": 25,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      15
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 11,
+     "upper_bounds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      10,
+      15,
+      20,
+      30,
+      50,
+      100,
+      200
+     ]
+    }
+   ]
+  },
+  "imbalance": {
+   "role": "context",
+   "id_count": 11,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      -701,
+      -501,
+      -301,
+      -101,
+      100,
+      300,
+      500,
+      700
+     ]
+    }
+   ]
+  },
+  "mid_move": {
+   "role": "context",
+   "id_count": 14,
+   "tables": [
+    {
+     "market": "NQ",
+     "first_id": 2,
+     "upper_bounds": [
+      -4,
+      -3,
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "market": "ES",
+     "first_id": 11,
+     "upper_bounds": [
+      -1,
+      0
+     ]
+    }
+   ]
+  },
+  "minute_of_session": {
+   "role": "context",
+   "id_count": 48,
+   "tables": [
+    {
+     "market": "all",
+     "first_id": 2,
+     "upper_bounds": [
+      29,
+      59,
+      89,
+      119,
+      149,
+      179,
+      209,
+      239,
+      269,
+      299,
+      329,
+      359,
+      389,
+      419,
+      449,
+      479,
+      509,
+      539,
+      569,
+      599,
+      629,
+      659,
+      689,
+      719,
+      749,
+      779,
+      809,
+      839,
+      869,
+      899,
+      929,
+      959,
+      989,
+      1019,
+      1049,
+      1079,
+      1109,
+      1139,
+      1169,
+      1199,
+      1229,
+      1259,
+      1289,
+      1319,
+      1349
+     ]
+    }
+   ]
+  }
+ }
+}

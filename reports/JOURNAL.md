@@ -581,3 +581,67 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 3. The features of ES and of the slow past bring nothing that can be proven with one week. It is not a proof that they are useless.
 4. **Reference for the transformer, chosen on the validation days and not on the test:** logistic regression, version 3, at 1 min (best validation loss in the two rounds). At 10 s, the best one is not the same in the two rounds: logistic version 3, then LightGBM version 4. The transformer is compared with both.
 5. Not done: ES as a target, and the horizons 30 s, 5 min and 15 min. They are exploratory, and one week gives too few windows at 5 and 15 min.
+
+## 2026-12-23: Phase 7, tokenizer, rules fixed before the code
+
+### Decisions (approved by Alexandre)
+- **One merged NQ + ES stream.** NQ alone = the NQ rows of the same files.
+- **All the messages are kept**, even T, F, then C or M. Events with a trade are 9% of the NQ messages and 22% of the ES ones (02-04): a shorter version would win little context for NQ. To test later.
+- **Fine distance**: one number per tick up to 10 ticks, then groups. Several groups above 50 ticks: the median jump of an NQ `M` is 293 ticks.
+- **Bounds fitted on 02-03 and 02-04 only**, the training days of both rounds. One set of files. Bounds per market where the two markets have different scales (best size: median 2 contracts for NQ, 21 for ES).
+
+### Five corrections to the first list
+1. **The book of a token is the book AFTER its message, not before.** It is known when the message arrives, so it is not a leak. In the middle of an event, the token keeps the book before the event, until `F_LAST`. Reason: a message changes the mid in 14% of the cases for NQ (3% for ES) and one of the two best sizes in 38% (53%). With the book before, the model would always be one message late, and later than the features of phase 6. The distances are still measured from the best price BEFORE the event.
+2. **Best bid size and best ask size replace the imbalance of level 1.** 1 against 1 and 10 against 10 have the same imbalance. For a balanced NQ book, the next event moves the mid in 20% of the cases if the smaller size is 1, and 10% if it is 2 (02-04). The imbalance of levels 1 to 5 is kept.
+3. **Distance of a T**, missing in the merged file: distance of its price on the side of the orders that are hit. 12% of the NQ T are behind the best price.
+4. **Change of size of an M**: smaller, same, larger, against the size left after the fills. It matters mostly for ES.
+5. **Time since the last message of the same market**, next to the time since the last message of the merged stream. Without it, the "NQ alone" version would know something about ES. Each model uses only one of the two.
+
+### Fields
+- **To predict**: market, action, side, distance, new distance (M), size, time.
+- **Details of the message, not predicted**: time since the last message of the same order, orders ahead, change of size, end of event.
+- **Context**: spread, best bid size, best ask size, imbalance of levels 1 to 5, mid move made by the message, time of day (30 min).
+- In every field, 0 = `[PAD]` and 1 = no value. `[SESSION_START]` is the first token of each session. `[GAP]` and `[ROLL]` have a number, not used this week. No `[MACRO_EVENT]`: the only NFP is on 02-07, a test day, so nothing could be learned.
+- A group with less than 0.1% of the tokens is merged with a neighbour. The first and last groups are open, so any value of another day has a number.
+- No absolute price, no date, no day of the week.
+
+### Test for phase 9, fixed before any result: does ES help to predict NQ?
+
+| Version | Context | Question |
+|---|---|---|
+| A. NQ alone | 2048 NQ messages | reference |
+| B. NQ + ES, same length | 2048 merged messages | does ES help at equal computing cost? |
+| C. NQ + ES, same NQ past | about 3650 merged messages | does ES add information? |
+
+- **Main comparison: C against A.** B against A is the practical question. In B, only about 56% of the messages are from NQ (02-04), so B sees less of the NQ past.
+- Same target (NQ), same decisions, same model size, same days. 3 trainings per version with different seeds.
+- Main measure: skill at 1 min, 09:30-16:00, as in phase 6. The losses of the next message are not compared: the two streams are not the same.
+- Expected: not conclusive with 2 test days. The week validates the method. The answer comes with the 13 weeks.
+
+## 2026-12-23: Phase 7, tokenizer, results
+
+### Delivered
+- `src/tokenizer/`, `scripts/build_tokens.py`, `configs/tokenizer/nq_es_v1.yaml`, `configs/tokenizer/vocabulary_v1.json` (in git), `tests/test_tokenizer.py` (17 new tests). Report: `reports/phase7_tokenizer.md`.
+- 141,098,987 tokens (5 of them are `[SESSION_START]`), 18 fields of one byte each, and one file of times per session. About 3.7 GB for the week.
+- Linux check: 10 to 18 seconds per session, 3.6 GB of memory at most (Monday). C++ is not needed. The 17 new tests pass. Then run on the Mac: 152 passed, 65 seconds in total, same number of tokens, same vocabulary and same report as the Linux check. **Phase 7 is done.**
+
+### Checks (Linux, the 5 sessions)
+- **No look at the future, on the real files.** The merged file and the two `book_state` files were cut at one instant, then the tokens were computed again: Thursday 14:37:11, Friday 08:30:02 (NFP), Friday 10:00:00. 0 different value before the cut.
+- **The original message is found again.** Separate code (no `src/`), plain replay row by row: each raw value is inside the group of its number. Thursday complete, the first 10 to 13 million messages of the other days. 54.6 million values, 0 error. A mistake added on purpose (mid move late by one token) is seen.
+- **No almost empty group.** Every group has at least 0.1% of the tokens it was fitted on. The bounds that are shared by the two markets can be rare in one of them (example: 2 ticks or more better than the best price, 0.01% for ES).
+- **Nothing is outside the vocabulary**: the first and last groups are open.
+
+### Seen in the data
+- **The books of the training days do not look like those of the other days.** Share of the messages that would have to change group, Wednesday to Friday against Monday and Tuesday: 22 to 36% for the NQ spread, 14 to 38% for the best sizes of ES. The fields of the message itself move much less (14% at most). Monday and Tuesday have wider NQ spreads and thinner ES books. The model of round 1 learns on days that are not like its test day. This is a risk for phase 8, and also the subject of phase 10.
+- Reference for phase 8, frequencies only, training days: 11.0 bits per message for NQ, 10.8 for ES (predicted fields, market excluded, one time field). Easy to beat: the real test is against stronger simple models.
+
+### Choices made while coding
+- An order already there at the start of the session has no age and no change of size at its first message: the snapshot is not in the merged stream.
+- A crossed book (before the open) has no spread.
+- The bounds are candidates written in the config, then the small groups are merged. The two sides of a symmetric field (mid move, imbalance) and the two best sizes get the same bounds: up and down are treated in the same way.
+- A vocabulary version is never replaced: another content needs another version.
+
+### Limits
+- One week. The bounds must be fitted again for the 13 weeks (version 2).
+- The heads of phase 8 predict each field alone. The links between fields (action and distance, for example) need a choice in phase 8.
+- These are descriptions. Nothing here shows that the price can be predicted.

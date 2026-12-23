@@ -209,7 +209,7 @@ data/raw/calendars/...
 data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/interim/<venue>/<symbol>/{mbo,book_state,queue_position}/<session date>.parquet
 data/interim/CME/NQH5_ESH5/merged/<session date>.parquet   merged NQ + ES stream
-data/tokens/    token sequences
+data/tokens/CME/NQH5_ESH5/<version>/<session date>.{tokens.npy,times.npy,json}   tokens (phase 7)
 ```
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
 
@@ -261,6 +261,10 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - `fast` = time of the last 2048 messages of the target. A number at the end of a name = seconds of past.
 - `mid_ticks` is never a feature. Use `src/features/feature_sets.py` to add the barrier and to build the 5 versions.
 
+**Tokens** (phase 7, one row per message of the merged stream)
+- `tokens.npy`: uint8, one column per field, order in `src/tokenizer/fields.py`. `times.npy`: `ts_recv_ns`. The first token is `[SESSION_START]`, so token `i` is row `i - 1` of the merged file.
+- Always open them with `open_session` (`src/tokenizer/token_file.py`): it checks the vocabulary. NQ alone = `find_market_rows`, with `market_gap_ns` and never `gap_ns`.
+
 **Calendar events**
 `ts_ns | type (CPI, NFP, FOMC, open, close, roll, holiday) | details`
 
@@ -270,8 +274,12 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 
 - **Tokenizing** = turning each event into discrete IDs from a finite vocabulary, each ID having a learned embedding.
 - **Factorized tokens**: one embedding table per field, vectors summed.
-- L3 fields: action, side, distance to the best price in ticks (bounded), size (log buckets), queue position (for a cancel or a fill), time delta (log buckets), summarized book state (spread, imbalance at level 1 and levels 1 to 5). Time of day in New York time. Market (NQ or ES).
-- Special tokens: `[SESSION_START]`, `[ROLL]`, `[GAP]`, `[MACRO_EVENT]`, `[PAD]`.
+- Fields to predict: market, action, side, distance, new distance (M), size, time (`gap_ns` for NQ + ES, `market_gap_ns` for one market alone: never both in one model).
+- Details of the message, read but not predicted: time since the last message of the same order, orders ahead, change of size (M), end of event.
+- Context: spread, best bid size, best ask size, imbalance of levels 1 to 5, mid move, time of day (30 min, New York).
+- **The book of a token is the one AFTER its message** (decision of 2026-12-23): it is known when the message arrives. In the middle of an event, it stays the book before the event. The distances are measured from the best price BEFORE the event.
+- In every field: 0 = `[PAD]`, 1 = no value. The vocabulary is in `configs/tokenizer/vocabulary_<version>.json`.
+- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, not used yet. No `[MACRO_EVENT]` for now: no such event in the training days.
 - Prices are always **relative** (in ticks), never absolute.
 - Predicting the next token = one **classification** per field (cross-entropy).
 
@@ -368,7 +376,7 @@ event-lob-ml/
 - **Done when**: reference table.
 
 ### Phase 7: Tokenizer
-- Version 1: one token per L3 event + summarized book state. Version 2: merge NQ with ES or ES with NQ.
+- One token per message of the merged NQ + ES stream + summarized book state. NQ alone = the NQ rows of the same files.
 - Buckets fitted on the training set, saved and versioned.
 - **Done when**: vocabulary statistics, unit tests.
 
@@ -385,6 +393,7 @@ event-lob-ml/
 ### Phase 9: Probing and fine-tuning
 - Linear probe on frozen embeddings vs the phase 6 baseline.
 - Fine-tuning of head 2 on all horizons, mainly the US open window.
+- **Does ES help to predict NQ?** (rules fixed in the journal, 2026-12-23) A: NQ alone, 2048 NQ messages. B: 2048 merged messages. C: about 3650 merged messages (same NQ past as A). Main comparison: C against A. 3 seeds per version.
 - **Ablations**: joint NQ + ES model against two separate models.
 - **Done when**: honest comparison after costs. A negative result is a result.
 
