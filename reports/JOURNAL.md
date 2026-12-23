@@ -645,3 +645,56 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - One week. The bounds must be fitted again for the 13 weeks (version 2).
 - The heads of phase 8 predict each field alone. The links between fields (action and distance, for example) need a choice in phase 8.
 - These are descriptions. Nothing here shows that the price can be predicted.
+
+## 2026-12-23: Phase 8, step 1, simple references and speed test
+
+### Delivered
+- References: `src/models/count_tables.py`, `src/training/stream_fields.py`, `src/training/reference_run.py`, `src/evaluation/token_loss.py`, `src/evaluation/reference_report.py`, `scripts/measure_references.py`, `configs/training/references.yaml`. Report: `reports/phase8_references.md`.
+- Speed test: `src/models/event_transformer.py` (draft, not trained), `src/training/sequences.py`, `src/training/speed_test.py`, `src/training/speed_report.py`, `scripts/measure_speed.py`, `configs/training/speed_test.yaml`. Run on the Mac, results below.
+- 22 new tests (10 for the references, 12 for the transformer), green on Linux. The references take about 2 minutes and 2.2 GB of memory.
+- Round 1 only: counted on 02-03 and 02-04, measured on 02-05. Thursday 02-06 is not used, because it is the test day of round 1.
+
+### Results, bits per message on the validation day 02-05 (market excluded)
+
+| Reference | NQ alone | NQ alone, first of event | ES alone | ES alone, first of event |
+|---|---|---|---|---|
+| Frequencies | 11.34 | 11.20 | 10.42 | 10.87 |
+| Frequencies, chained | 9.36 | 9.50 | 9.29 | 9.87 |
+| Previous message | 9.70 | 10.29 | 8.58 | 9.70 |
+| Previous message, chained | 8.09 | 8.65 | 7.56 | 8.63 |
+
+- Chained = the fields are predicted one after the other (action, side, distance, new distance, size, time), each one knowing the ones before.
+- **Chaining wins 1.6 bits for NQ and 1.0 for ES**, with the same past. It is not a better view of the market: it only stops the model from paying several times for the same information.
+- **A field without value depends only on the action**: only an M has a new distance, only an N has no size (0 exception on 02-04). One small exception for the side: 194 auction messages on that day. So with chained fields it costs almost nothing, and no special rule is needed in the loss.
+- **The middle of the events flatters the score**: with the chained previous message, 8.09 bits on every message of NQ, but 8.65 on the first message of each event.
+- The night is harder to predict than the day: 8.85 bits (18:00-03:00) against 7.93 (09:30-10:30), same reference, NQ.
+- In the merged stream, knowing the market of the next message costs 0.77 bit on average (weighted by the messages) when the previous message is known.
+- The strength of the mix between levels (20) and the keys were chosen once, before the result, and not tuned. A better choice of keys could lower these losses a little.
+
+### Checks
+- The frequencies give back the 10.97 (NQ) and 10.77 (ES) bits of phase 7 on the training days.
+- Separate code (no `src/`, sorted keys instead of tables): same losses for the action, the distance and the time of NQ, and for the market of the merged stream, on every message and on the first of each event.
+- Transformer: a later message does not change an earlier loss, a head never reads its own answer, and the model learns two short sequences by heart.
+
+### Problem on the Mac: the tests were blocked
+- `pytest` waited for 2 hours at the first transformer test. The same tests take seconds on Linux.
+- Probable cause, not proven: PyTorch, scikit-learn and LightGBM each load their own copy of OpenMP on macOS, and they can block each other in one process.
+- The PyTorch tests are now in `tests_torch/`. `pytest` runs them in their own process and stops them after 3 minutes. Rule: never PyTorch and LightGBM in the same script.
+
+### Speed on the Mac (MPS, bfloat16, NQ, chained heads)
+
+| Model | Parameters | Messages per second, context 2048 | Minutes per pass, context 2048 | Minutes per pass, context 3650 |
+|---|---|---|---|---|
+| Small | 2.4 M | 129,412 | 4.6 | 7.8 |
+| Medium | 5.6 M | 66,066 | 9.1 | 15.3 |
+| Large | 12.0 M | 42,092 | 14.3 | 23.7 |
+
+- One pass = the 36.1 M messages of NQ on 02-03 and 02-04. Full table: `reports/phase8_speed.md`.
+- The GPU gives the same loss as the CPU, and no message sees the future. This check is in float32.
+- No slowdown during 3 minutes without a break. More sequences per step do not go faster. At most 12 GB of memory.
+- bfloat16 is 1.1 to 1.7 times faster than float32. Its effect on the quality of the training is not measured.
+- On the Mac: 163 tests passed (the 12 PyTorch tests count as one), and the references are measured again.
+- The report showed hours, rounded to 0.0. It now shows minutes, computed from the same speeds.
+
+### Open, to be decided by Alexandre after the speed test
+- Chained or separate heads, choice of the sequences, size, duration and stopping rule, NQ alone or NQ + ES first. The rules are written here before the first real training.

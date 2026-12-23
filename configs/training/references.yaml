@@ -1,0 +1,95 @@
+# Phase 8: simple references for the next message. Paths are relative to the repo root.
+# Round 1 only: 2025-02-06 is the test day of round 1, so it is not used here.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+report_path: reports/phase8_references.md
+
+training: ["2025-02-03", "2025-02-04"]
+validation: "2025-02-05"
+streams: ["NQ", "ES", "NQ+ES"]
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+strength: 20                    # see src/models/count_tables.py. Not tuned
+
+# Each field has levels, from general to precise. [] = no key, the frequencies alone.
+#   previous.x: field x of the message before.
+#   now.x:      field x of the message to predict, known because it comes earlier in the chain.
+# The market of the message to predict is added to every level in the merged stream.
+models:
+  - name: frequencies
+    fields:
+      market: [[]]
+      action: [[]]
+      side: [[]]
+      distance: [[]]
+      new_distance: [[]]
+      size: [[]]
+      time: [[]]
+
+  - name: frequencies, chained
+    fields:
+      market: [[]]
+      action: [[]]
+      side: [[], [now.action]]
+      distance: [[], [now.action], [now.action, now.side]]
+      new_distance: [[], [now.action], [now.action, now.distance]]
+      size: [[], [now.action], [now.action, now.distance]]
+      time: [[], [now.action], [now.action, now.distance]]
+
+  - name: previous message
+    fields:
+      market: &market
+        - []
+        - [previous.market, previous.action, previous.is_last_in_event]
+        - [previous.market, previous.action, previous.is_last_in_event, previous.time, previous.distance]
+      action: &action
+        - []
+        - [previous.action, previous.is_last_in_event]
+        - [previous.action, previous.is_last_in_event, previous.side, previous.distance, previous.time]
+      side:
+        - []
+        - [previous.action, previous.is_last_in_event, previous.side]
+        - [previous.action, previous.is_last_in_event, previous.side, previous.distance, previous.time]
+      distance:
+        - []
+        - [previous.action, previous.is_last_in_event, previous.distance]
+        - [previous.action, previous.is_last_in_event, previous.distance, previous.side, previous.spread]
+      new_distance:
+        - []
+        - [previous.action, previous.is_last_in_event, previous.new_distance]
+        - [previous.action, previous.is_last_in_event, previous.new_distance, previous.distance]
+      size:
+        - []
+        - [previous.action, previous.is_last_in_event, previous.size]
+        - [previous.action, previous.is_last_in_event, previous.size, previous.distance]
+      time:
+        - []
+        - [previous.action, previous.is_last_in_event, previous.time]
+        - [previous.action, previous.is_last_in_event, previous.time, previous.distance]
+
+  - name: previous message, chained
+    fields:
+      market: *market
+      action: *action
+      side:
+        - []
+        - [now.action]
+        - [now.action, previous.action, previous.is_last_in_event, previous.side]
+        - [now.action, previous.action, previous.is_last_in_event, previous.side, previous.distance]
+      distance:
+        - []
+        - [now.action, now.side]
+        - [now.action, now.side, previous.action, previous.is_last_in_event, previous.side, previous.distance]
+      new_distance:
+        - []
+        - [now.action, now.distance]
+        - [now.action, now.distance, previous.action, previous.new_distance]
+      size:
+        - []
+        - [now.action, now.distance]
+        - [now.action, now.distance, previous.action, previous.is_last_in_event, previous.size]
+      time:
+        - []
+        - [now.action, now.distance]
+        - [now.action, previous.action, previous.is_last_in_event, previous.time]
+        - [now.action, previous.action, previous.is_last_in_event, previous.time, now.distance]

@@ -1,0 +1,30 @@
+# Phase 8: speed and memory of the transformer on this machine. Paths are relative to the repo root.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+report_path: reports/phase8_speed.md
+
+session: "2025-02-04"
+stream: NQ
+chained_heads: true                  # the slower of the two choices, so the speeds are not too optimistic
+messages_per_pass: 36087970          # NQ messages of 2025-02-03 and 2025-02-04
+
+sizes:
+  - {name: small, width: 192, layers: 4, heads: 3}
+  - {name: medium, width: 256, layers: 6, heads: 4}
+  - {name: large, width: 384, layers: 6, heads: 6}
+contexts: [512, 1024, 2048, 3650]    # 3650 = version C of phase 9
+precisions: [float32, bfloat16]
+messages_per_step: 16384             # sequences per step = this / context
+
+# More sequences per step: is the GPU busier?
+larger_steps:
+  - {size: small, context: 2048, precision: bfloat16, messages_per_step: 65536}
+  - {size: medium, context: 2048, precision: bfloat16, messages_per_step: 65536}
+
+long_case: {size: medium, context: 2048, precision: bfloat16, seconds: 180, parts: 6}
+
+seconds_per_case: 8
+warm_up_steps: 3
+learning_rate: 0.0003
+seed: 1
