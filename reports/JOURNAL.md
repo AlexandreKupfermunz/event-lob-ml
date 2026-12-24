@@ -998,3 +998,28 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Training decisions have a label at the two horizons. The predictions cover the same decisions as phase 6.
 - Checked on Linux with a few decisions of 02-06 (used on every place, so not a result): the loss falls. Separate code (no `src/`): same probabilities, 0.002 of difference at most (bfloat16).
 - Estimated on the Mac: at most 5 h for the fine-tuned model and 5 h for the control, the two rounds together. Less if the stop rule is used.
+
+## 2026-12-25: Phase 9, fine-tuning, results
+
+- Run on the Mac: about 7 h 15 for the 4 trainings. All of them were stopped by the stop rule, before the third pass ended. Report: `reports/phase9_finetuning.md`. No setting was changed after the result.
+
+| Skill, 09:30-16:00, 52 blocks | 10 s (main test) | 1 min (second test) |
+|---|---|---|
+| V1, hand-made, NQ | 4.68% [3.43, 5.97] | 2.94% [1.82, 4.14] |
+| V3, hand-made, NQ + ES | 5.10% [3.83, 6.49] | 3.38% [2.09, 4.78] |
+| P1, frozen transformer | 4.52% [3.13, 5.95] | 2.93% [1.60, 4.28] |
+| Fine-tuned | 4.43% [3.20, 5.78] | 2.54% [1.30, 3.85] |
+| Control, from random weights | 2.50% [1.11, 3.96] | 2.18% [0.84, 3.68] |
+
+- **Main test: not proven, and worse than V3**: -0.67% [-1.18, -0.20] at 10 s, negative in the two rounds. Second test: -0.84% [-1.63, -0.10].
+- **The fine-tuning does not beat the frozen vector**: -0.09% [-0.57, 0.39] at 10 s, -0.39% [-0.98, 0.16] at 1 min.
+- **The pre-training helps at 10 s**: fine-tuned against control +1.93% [1.24, 2.88], positive in the two rounds. The rule is reached for this secondary question. Limits: one seed, the control has another learning rate, and more passes could help it. At 1 min it is not proven: +0.35% [-0.41, 1.20].
+- The direction is not predicted (AUC 0.517 and 0.513 at 10 s). No trade rule earns money.
+- **Overfitting comes early**: the best weights are found after 0.5 to 1.25 passes. After that, the training loss falls and the validation loss does not. The validation loss also jumps by 0.01 to 0.02 between two measures.
+- Checks: separate code (no `src/`) gives the same skills and the same intervals. The mean of the fine-tuned model and V3 is not better than V3 (-0.06% at 10 s, computed after the result, exploratory).
+
+### Conclusions of phase 9 on this week
+1. Three ways to use the transformer (frozen, with ES, fine-tuned) do not beat a logistic regression with 34 hand-made features and the barrier.
+2. What works: the pre-training gives a representation about as good as the 14 hand-made features of the same past, and much better than the same network without pre-training at 10 s.
+3. Probable reason, not proven: 2 or 3 training days are only about 16,000 to 25,000 independent windows of 10 s, for 5.3 million weights. The next messages are plentiful, the labels are not.
+4. **No other architecture is tried on this week**: the two test days have been read too many times.
