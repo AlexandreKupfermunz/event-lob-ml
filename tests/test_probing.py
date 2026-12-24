@@ -8,7 +8,8 @@ import pytest
 from src.evaluation.probing_report import reaches_rule
 from src.evaluation.seed_report import compare_with_seeds
 from src.features.feature_sets import list_features
-from src.models.logistic import UP, fit_logistic_models, fit_on_rows, add_mirror_rows
+from src.models.decision_inputs import UP
+from src.models.logistic import fit_logistic_models, fit_on_rows, add_mirror_rows
 from src.tokenizer.fields import FIELD_COLUMNS, FIELD_NAMES
 from src.tokenizer.mirror import check_equal_sides, mirror_tokens
 from src.tokenizer.vocabulary import load_vocabulary

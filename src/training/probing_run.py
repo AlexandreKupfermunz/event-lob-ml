@@ -12,7 +12,8 @@ import numpy as np
 
 from src.evaluation.probabilities import naive_probabilities
 from src.features.feature_sets import build_matrix, mirror_matrix
-from src.models.logistic import fit_on_rows, to_classes
+from src.models.decision_inputs import to_classes
+from src.models.logistic import fit_on_rows
 from src.training.baseline_run import RoundResult, choose_model, load_round_rows, read_predictions
 from src.training.vector_file import MIRROR, NORMAL, read_vectors
 

@@ -10,7 +10,7 @@ import dataclasses
 
 import numpy as np
 
-from src.models.logistic import DOWN, UP
+from src.models.decision_inputs import DOWN, UP
 
 
 @dataclasses.dataclass

@@ -13,7 +13,7 @@ Example: P(up) = 0.40, P(down) = 0.35, up happens. Size: -log(0.75) = 0.29. Dire
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from src.models.logistic import DOWN, NEITHER, UP
+from src.models.decision_inputs import DOWN, NEITHER, UP
 
 SMALLEST_PROBABILITY = 1e-12
 

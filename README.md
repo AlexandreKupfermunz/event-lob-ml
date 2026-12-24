@@ -88,6 +88,16 @@ caffeinate -i uv run python scripts/extract_vectors.py configs/training/state_ve
 caffeinate -i uv run python scripts/run_probing_seeds.py configs/models/nq_probing_seeds.yaml
 ```
 
+## Fine-tune the transformer on the barriers (phase 9)
+
+```bash
+caffeinate -i uv run python scripts/run_finetuning.py configs/training/finetuning.yaml
+uv run python scripts/report_finetuning.py configs/models/nq_finetuning_report.yaml
+```
+
+The first command trains the fine-tuned model, then its control from random weights, on the two rounds. The report can
+be written before the control is finished.
+
 ## Tree
 
 ```

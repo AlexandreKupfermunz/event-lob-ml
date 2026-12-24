@@ -969,3 +969,32 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - **Decision, as written before the result: no other training with ES on this week.** The test of ES waits for the 13 weeks. This does not say that ES is useless.
 - None of the four models beats V3 at 1 min. So the result of the probing does not come from a bad seed.
 - Checks: A1 gives the 3.43% of P1. Separate code (no `src/`): same skill for the four models, and same difference between C1 and the mean of A.
+
+## 2026-12-24: Phase 9, fine-tuning, rules fixed before any code and any result
+
+### Decisions (approved by Alexandre)
+1. **Start**: the medium models of NQ alone, `nq_round1` and `nq_round2`. All the weights can move. Input of the answer: the state after the last known message (2048 messages of past) and the 5 features of P0. Two answers, 10 s and 1 min, each one a linear layer with 3 classes. Loss = mean of the two log losses.
+2. **Main test**: 10 s, 09:30-16:00 (52 blocks), against the logistic version 3 (5.10%). **Second test**: 1 min, same hours, against the same version (3.38%).
+3. **Success rule**: at least 1 point of skill, interval that excludes 0, positive in each round. If not: "not proven".
+4. **Against overfitting**: one decision every 5 s, with another start at each pass, mirror rows, small learning rate, at most 3 passes, stop on the validation day.
+5. **Control**: the same training from random weights. Does the pre-training help?
+
+### Settings fixed now (usual choices made by Claude, not tuned)
+- 32 decisions per step. Learning rate 0.00003 for the pre-trained transformer, 0.001 for the answers. For the control, 0.0003 for the transformer: with 0.00003, random weights would almost not move, and the control would be too weak.
+- Warm-up of 200 steps, then half a cosine down to 10%. Weight decay 0.01, gradients limited to 1, bfloat16, seed 1.
+- The validation day is measured every quarter of a pass, one decision every 5 s, whole session. For each horizon, the weights with the best validation loss are kept. Stop when neither horizon has improved during one whole pass.
+- The final probabilities are computed on every decision of the validation and test days. The test day is read once, by the kept weights.
+
+### Secondary questions
+- Fine-tuned against P1 (is it better than the frozen vector?). Fine-tuned against the control (does the pre-training help?).
+
+### Limits known before
+- The two test days have been read several times, and the main test (10 s, 09:30-16:00) was chosen after seeing that the signal is stronger there. So a success must be confirmed on new weeks.
+- No placebo now, because it costs a whole training. If the success rule is reached, a placebo is made before any conclusion.
+
+### Code of the fine-tuning, before any result
+- `src/models/decision_transformer.py`, `src/training/decision_day.py`, `src/training/finetuning_run.py`, `src/evaluation/finetuning_report.py`, `scripts/run_finetuning.py`, `scripts/report_finetuning.py`, `configs/training/finetuning.yaml`, `configs/models/nq_finetuning_report.yaml`. 3 new tests in `tests/`, 6 in `tests_torch/`.
+- The parts of `logistic.py` that do not use scikit-learn are now in `src/models/decision_inputs.py`, because PyTorch and scikit-learn must not be in the same script. Nothing else changed there.
+- Training decisions have a label at the two horizons. The predictions cover the same decisions as phase 6.
+- Checked on Linux with a few decisions of 02-06 (used on every place, so not a result): the loss falls. Separate code (no `src/`): same probabilities, 0.002 of difference at most (bfloat16).
+- Estimated on the Mac: at most 5 h for the fine-tuned model and 5 h for the control, the two rounds together. Less if the stop rule is used.

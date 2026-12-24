@@ -1,0 +1,42 @@
+# Phase 9: fine-tuning of the transformer of NQ alone on the barriers. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-24). Do not change them after a result.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+features_dir: data/interim/CME/NQH5/features
+checkpoint_dir: data/checkpoints/phase9
+predictions_dir: data/predictions/NQH5/finetuning
+
+horizons: [10, 60]
+barrier_multiple: 0.75
+
+decisions_per_step: 32
+seconds_between_decisions: 5                 # one decision every 5 s, with another start at each pass
+most_passes: 3
+patience_passes: 1                           # stop when no horizon has improved during one pass
+precision: bfloat16
+answer_learning_rate: 0.001                  # the new linear layers
+last_learning_rate_share: 0.1
+warm_up_steps: 200
+weight_decay: 0.01
+largest_gradient: 1.0
+seed: 1
+
+# Order: the two rounds of the fine-tuned model first, then the control.
+models:
+  - {name: finetuned, start: pretrained, transformer_learning_rate: 0.00003}
+  - {name: control, start: random, transformer_learning_rate: 0.0003}
+
+rounds:
+  - name: "1"
+    labels_dir: data/interim/CME/NQH5/labels_round1
+    checkpoint: data/checkpoints/phase8/nq_round1/medium/best.pt
+    training: ["2025-02-03", "2025-02-04"]
+    validation: "2025-02-05"
+    test: "2025-02-06"
+  - name: "2"
+    labels_dir: data/interim/CME/NQH5/labels
+    checkpoint: data/checkpoints/phase8/nq_round2/medium/best.pt
+    training: ["2025-02-03", "2025-02-04", "2025-02-05"]
+    validation: "2025-02-06"
+    test: "2025-02-07"

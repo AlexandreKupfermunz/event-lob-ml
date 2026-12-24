@@ -12,7 +12,8 @@ from src.eda.day_windows import to_utc_ns
 from src.evaluation.probabilities import mean_log_loss, naive_probabilities
 from src.features.feature_sets import build_matrix
 from src.models.boosting import fit_boosting_models
-from src.models.logistic import fit_logistic_models, to_classes
+from src.models.decision_inputs import to_classes
+from src.models.logistic import fit_logistic_models
 from src.training.decision_rows import load_session_rows
 
 

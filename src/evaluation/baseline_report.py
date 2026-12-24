@@ -7,7 +7,7 @@ from src.evaluation.blocks import number_blocks, ratio_interval
 from src.evaluation.probabilities import auc_scores, split_log_loss
 from src.evaluation.trades import confidence_limit, simulate_trades
 from src.features.feature_sets import knows_direction
-from src.models.logistic import to_classes
+from src.models.decision_inputs import to_classes
 from src.training.baseline_run import rows_in_window
 
 ALL_ROUNDS = "Both"

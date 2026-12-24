@@ -1,0 +1,43 @@
+# Phase 9: report of the fine-tuning on NQ. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-24). Do not change them after a result.
+
+market: NQ
+features_dir: data/interim/CME/NQH5/features
+report_path: reports/phase9_finetuning.md
+barrier_multiple: 0.75
+commission_ticks: 1.0                          # $5 per round trip, assumption
+
+models:
+  - {name: P1, folder: data/predictions/NQH5/probing, file: "round{round}_{horizon}s_moved0_P1.npz"}
+  - {name: Fine-tuned, folder: data/predictions/NQH5/finetuning, file: "finetuned_round{round}_{horizon}s.npz"}
+  - {name: Control, folder: data/predictions/NQH5/finetuning, file: "control_round{round}_{horizon}s.npz"}
+
+saved_models:
+  - {name: P0, version: 0, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V1, version: 1, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V3, version: 3, predictions_dir: data/predictions/NQH5/logistic}
+models_without_direction: [P0]
+
+rounds:
+  - name: "1"
+    labels_dir: data/interim/CME/NQH5/labels_round1
+    training: ["2025-02-03", "2025-02-04"]
+    validation: "2025-02-05"
+    test: "2025-02-06"
+  - name: "2"
+    labels_dir: data/interim/CME/NQH5/labels
+    training: ["2025-02-03", "2025-02-04", "2025-02-05"]
+    validation: "2025-02-06"
+    test: "2025-02-07"
+
+tests:
+  - {name: "Main test", horizon_seconds: 10, window: ["09:30", "16:00"]}
+  - {name: "Second test", horizon_seconds: 60, window: ["09:30", "16:00"]}
+deciding_comparisons: [[Fine-tuned, V3]]
+secondary_comparisons: [[Fine-tuned, P1], [Fine-tuned, Control]]
+smallest_gain: 0.01                            # success rule: at least 1 point of skill
+
+top_shares: [0.01, 0.02, 0.05]
+block_seconds: 900
+draw_count: 10000
+seed: 1

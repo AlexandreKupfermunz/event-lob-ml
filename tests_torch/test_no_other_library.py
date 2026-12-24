@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("torch")
 
 import src.evaluation.pretraining_report  # noqa: E402, F401
+import src.training.finetuning_run  # noqa: E402, F401
 import src.training.memory_check  # noqa: E402, F401
 import src.training.pretraining_results  # noqa: E402, F401
 import src.training.reference_run  # noqa: E402, F401

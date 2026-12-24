@@ -7,7 +7,8 @@ from src.evaluation.blocks import number_blocks, ratio_interval
 from src.evaluation.probabilities import auc_scores, mean_log_loss, naive_probabilities, split_log_loss
 from src.evaluation.trades import confidence_limit, pick_one_at_a_time, simulate_trades
 from src.models.boosting import fit_boosting_models, smallest_leaf_rows
-from src.models.logistic import DOWN, NEITHER, UP, Scaler, add_mirror_rows, fit_logistic_models, to_classes
+from src.models.decision_inputs import DOWN, NEITHER, UP, Scaler, to_classes
+from src.models.logistic import add_mirror_rows, fit_logistic_models
 
 SECOND = 1_000_000_000
 NAMES = ["minutes_since_open", "spread_ticks", "barrier_ticks", "own_fast_ofi", "own_fast_volume"]
