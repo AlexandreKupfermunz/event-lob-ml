@@ -126,6 +126,20 @@ def test_validation_counts_every_message(config):
     assert table.message_count(messages=FIRST_OF_EVENT) == starts[rows].sum()
 
 
+def test_merged_stream(config):
+    """NQ + ES: every message of the two markets is measured once, and the training goes to the end."""
+    config["stream"] = "NQ+ES"
+    config["most_passes"] = 1
+    training = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    training.run()
+    table = read_result(config, "tiny", PROJECT_ROOT)["table"]
+    tokens = training.validation_day.session.tokens
+    assert table.message_count() == len(tokens) - 1
+    for market_name in ["NQ", "ES"]:
+        market_id = VOCABULARY.category_id("market", market_name)
+        assert table.message_count(market_name=market_name) == (tokens[1:, 0] == market_id).sum()
+
+
 def test_a_stopped_training_gives_the_same_model(config, monkeypatch):
     """Stopped in the middle of the second half pass, then started again: exactly the same weights."""
     complete = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")

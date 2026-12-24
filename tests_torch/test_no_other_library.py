@@ -12,6 +12,7 @@ import src.training.pretraining_results  # noqa: E402, F401
 import src.training.reference_run  # noqa: E402, F401
 import src.training.speed_report  # noqa: E402, F401
 import src.training.speed_test  # noqa: E402, F401
+import src.training.state_vectors  # noqa: E402, F401
 
 
 def test_no_other_parallel_library_is_loaded():

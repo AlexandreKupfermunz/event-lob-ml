@@ -1,0 +1,45 @@
+# Phase 9: three seeds of NQ alone (A) and one model NQ + ES (C), round 1. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-24). Do not change them after a result.
+
+penalties: [0.0001, 0.001, 0.01, 0.1, 1.0]     # the choice is made on the validation day
+
+market: NQ
+features_dir: data/interim/CME/NQH5/features
+vectors_dir: data/vectors/NQH5
+predictions_dir: data/predictions/NQH5/probing_seeds
+report_path: reports/phase9_seeds.md
+
+barrier_multiple: 0.75
+decision_interval_seconds: 1
+
+# Each model = version 0 of phase 6 + the state vector of one transformer. vectors: folder in vectors_dir.
+models:
+  - {name: A1, version: 0, vectors: nq_round1}
+  - {name: A2, version: 0, vectors: nq_round1_seed2}
+  - {name: A3, version: 0, vectors: nq_round1_seed3}
+  - {name: C1, version: 0, vectors: nq_es_c_round1}
+seed_models: [A1, A2, A3]
+tested_model: C1
+smallest_gain: 0.01                            # C1 must be 1 point above the mean of the A, and above the best A
+
+# Predictions of phase 6, not trained again.
+saved_models:
+  - {name: P0, version: 0, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V1, version: 1, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V3, version: 3, predictions_dir: data/predictions/NQH5/logistic}
+models_without_direction: [P0]
+
+rounds:
+  - name: "1"
+    labels_dir: data/interim/CME/NQH5/labels_round1
+    training: ["2025-02-03", "2025-02-04"]
+    validation: "2025-02-05"
+    test: "2025-02-06"
+
+tests:
+  - {name: "Main test", horizon_seconds: 60, window: ["09:30", "16:00"]}
+  - {name: "Second test", horizon_seconds: 10, window: ["09:30", "10:30"]}
+
+block_seconds: 900
+draw_count: 10000
+seed: 1

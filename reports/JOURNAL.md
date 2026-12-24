@@ -797,3 +797,175 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Training 5.895, validation 5.868: no learning by heart. The stop rule was never used.
 - Separate code (no `src/`): 5.879 +/- 0.037 on 400 sequences, and same losses when the data is really cut before the message to guess.
 - **The two models of NQ alone are ready for phase 9** (one seed). Friday 02-07 was not read.
+
+## 2026-12-23: Phase 9, step 1, rules of the probing, fixed before any code and any result
+
+### Question
+- The transformer of phase 8 is frozen. At each decision (one per second), its state vector (256 numbers) after the last known NQ message goes into a logistic regression with 3 classes: up, down, neither. Does this vector help to predict NQ?
+
+### Decisions (rules proposed by Alexandre, additions proposed by Claude, choice left to Claude by Alexandre)
+1. **Four models, same decisions.** P0 = version 0 of phase 6 (time, calendar, spread, barrier). P1 = P0 + vector. P2 = version 3 of phase 6 + vector. Control = P0 + vector of a transformer that was never trained.
+2. **Main test**: P1 against the logistic version 3, 1 min, 09:30-16:00. **Second test**: 10 s, 09:30-10:30, against the logistic version 3 and LightGBM version 4. Version 3 also reads ES, so the test is a little hard for P1. This is wanted.
+3. **Secondary questions**: P1 against version 1 (learned against hand-made, same NQ past). P2 against version 3 (does the vector add something?). P1 against the control (is the pre-training useful?). No other comparison is used for a conclusion.
+4. **Same method as phase 6**: two rounds, settings chosen on the validation day, mirror rows, skill (log loss) first, size part and direction part, gain after costs second, blocks of 15 min, placebo.
+5. **The 250 summaries come later, with exactly the same test.** They are kept only if they beat P1 at 1 min with the success rule below. Then 2 more seeds must confirm it.
+
+### Additions
+- **Success rule, for the main test and for the summaries**: difference of at least 1 point of skill, interval that excludes 0, and a positive difference in each of the two rounds. If not: "not proven". Reason: in phase 6, the placebo gave +0.82% [0.22, 1.42] without any true link. An interval that excludes 0 is not enough.
+- **Penalties**: 0.0001, 0.001, 0.01, 0.1 and 1.0 for P1, P2 and the control. 1.0 is new: P1 has 261 inputs for about 2,740 windows without overlap in round 1. P0 and versions 1 and 3 are the saved predictions of phase 6, not trained again.
+- **One vector only**: the output of the last layer, at the last NQ message with `ts_recv_ns` <= `decision_ts_ns`, after 2048 NQ messages. No other layer is tried: keeping the best one would be multiple testing.
+- **One control for the two rounds**: same architecture, seed 1. It learns nothing, so it does not depend on the round.
+- **Mirror**: sides A and B exchanged, best bid and best ask sizes exchanged, imbalance and mid move with the other sign, then the transformer reads the messages again. Training days only.
+- **Placebo**: labels of the training and validation days moved by 2 hours, for P0, P1 and version 3, at 1 min.
+- Round 1 = model `nq_round1` with `labels_round1`. Round 2 = model `nq_round2` with `labels`. The vectors of the two models cannot be compared.
+
+### Checked on the data before the code
+- About 82,190 decisions per session, the same for the two label folders. All of them have at least 2048 NQ messages before them.
+- 09:30-16:00: the last NQ message is 9 to 15 ms old (median), 0.65 s at most.
+
+### Expected
+- "Not proven" is the most probable result: version 3 has a skill of 3.38%, so P1 needs about 4.4%.
+- Known risk: one of the two strongest features of phase 6 is the time of the last 2048 messages, but the transformer uses almost nothing older than 500 messages. It may have lost this information.
+
+## 2026-12-23: Phase 9, step 2, code of the probing, before any result
+
+### Delivered
+- Vectors (PyTorch): `src/tokenizer/mirror.py`, `src/training/state_vectors.py`, `src/training/vector_file.py`, `scripts/extract_vectors.py`, `configs/training/state_vectors.yaml`.
+- Regressions (no PyTorch): `src/training/probing_run.py`, `src/evaluation/probing_report.py`, `scripts/run_probing.py`, `configs/models/nq_probing.yaml`. Small changes in `logistic.py` and `baseline_report.py`, to use the same code as phase 6.
+- 9 new tests in `tests/test_probing.py`, 4 in `tests_torch/`. Green on Linux with the tests of the baseline. The full `pytest` is to be run on the Mac.
+- Both scripts go on after a stop. The vectors of the week take about 1.9 GB.
+
+### Checks on the real data (02-06, Linux, CPU)
+- Separate code (no `src/`), transformer and mirror computed by hand from the saved weights: same vectors for 12 random decisions, normal and mirror, for the two models (largest difference 0.00003 standard deviation, float32).
+- Erasing all the messages after the decision, or all those older than 2048 messages, changes nothing. Erasing the last known message changes the vector.
+- bfloat16 adds a small noise: about 3% of the spread of a number between decisions, 0.1% of its variance. It is kept, because the model was trained like this.
+- The complete regression and the report were tested on one day, with false vectors (context of 64 messages) and the same day for training, validation and test. These numbers are not a result, and no setting was changed after them. The skill of the report is equal to the one of a separate code.
+
+## 2026-12-23: Test of ES, first trainings, rules fixed before any result
+
+### Decision (choice left to Claude by Alexandre)
+- One night of computing is free, so the first trainings of the ES test start now, before the results of phase 9. The rules of the test do not change (2026-12-23, phase 7): C against A, 3 seeds per version, round 1 first.
+- **Order**: C seed 1, then A seed 2, then A seed 3. B later.
+- Reason: the seeds of A say how much the skill moves by luck. If this is larger than the effect of ES that we look for, the 40 to 50 hours that are left are not worth it with this week of data.
+- **C alone, with one seed, gives no conclusion.** Its loss on the next message is never compared with the one of A: the two streams are not the same.
+
+### Settings
+- C: merged stream, context 3650, medium model (6.0 M parameters), 8 sequences per step. So about 16,000 NQ messages per step and 2,230 steps per pass, like A. All the other settings are those of `pretraining.yaml`.
+- Configs: `pretraining_nq_es_c.yaml`, `pretraining_seed2.yaml`, `pretraining_seed3.yaml`.
+- Estimated from the measured speeds: 5 h for C, 1 h 50 for each seed of A. The speed of C was measured with 4 sequences per step, not 8.
+- Checked on Linux: C runs on real tokens and its loss falls (8 steps), and a test counts every message of the two markets once.
+
+## 2026-12-24: Phase 9, step 3, results of the probing
+
+### Run on the Mac (night of 2026-12-23)
+- `pytest`: 172 passed. Vectors: 22 passes of about 4 min, 1 h 27. Regressions, placebo and report: about 9 min. Report: `reports/phase9_probing.md`.
+- Tries: 5 penalties x 3 models x 2 horizons x 2 rounds = 60 models, and 30 for the placebo. The rules and the settings were not changed after the result.
+
+### Results (2 test days, 02-06 and 02-07)
+
+| Skill against the naive model | Main test (1 min, 09:30-16:00) | Second test (10 s, 09:30-10:30) |
+|---|---|---|
+| P0, no order flow | 1.18% [0.42, 2.01] | 1.48% [0.45, 2.51] |
+| V1, hand-made, NQ | 2.94% [1.82, 4.14] | 4.78% [2.12, 8.10] |
+| V3, hand-made, NQ + ES | 3.38% [2.09, 4.78] | 5.16% [3.04, 7.89] |
+| P1, state vector | 2.93% [1.60, 4.28] | 4.62% [1.92, 8.06] |
+| P2, V3 + state vector | 3.23% [1.89, 4.63] | 5.68% [3.03, 9.09] |
+| Control, never trained | 2.26% [0.88, 3.78] | 4.16% [1.90, 6.66] |
+
+- **Main test: not proven.** P1 against V3: -0.45% [-1.10, 0.20], negative in the two rounds.
+- **Second test: not proven.** P1 against V3: -0.55% [-1.49, 0.38]. P1 against LightGBM V4: +0.39% [-0.99, 1.74].
+- P1 against V1: -0.01% [-0.59, 0.56] at 1 min. The learned vector does as well as the 14 hand-made features of the same past, not better.
+- P2 against V3: -0.15% [-0.60, 0.30] at 1 min, +0.52% [-0.13, 1.25] at 10 s. The vector adds nothing that can be proven.
+- **P1 against the control: +0.67% [-0.01, 1.42] at 1 min.** The pre-training probably helps a little, but it is not proven. An untrained transformer already does better than P0: 256 random mixes of the last messages contain information.
+- **All the skill is still in the size.** Direction part of P1: -0.05% [-0.13, 0.04]. AUC of the direction: 0.505 and 0.503.
+- **No trade rule earns money.** The mean gain after costs is negative in the 18 cases, between -1.7 and -5.2 ticks per trade.
+- Placebo: every model between -0.09% and -0.22%, and all the differences close to 0. No sign of a false gain.
+
+### Checks
+- Separate code (no `src/`): same skill for all the models, same differences and same intervals (0.03 point at most).
+- The vectors written by the Mac are those computed by hand from the weights (12 decisions, two models): difference of 4% of the spread, which is the bfloat16 noise. So the negative result does not come from vectors that are wrong or shifted.
+
+### Why the vector does not win: one measured reason (exploratory, seen after the result)
+- A linear regression tries to find the hand-made features back in the vector of round 1. Trained on 02-03 and 02-04, measured on 02-05.
+
+| Share explained (R2) | Trained | Untrained |
+|---|---|---|
+| Duration of the last 2048 messages | 0.40 | 0.25 |
+| Range of the price during these messages | 0.37 | 0.20 |
+| OFI of these messages | 0.24 | 0.07 |
+| Imbalance of level 1, now | 0.91 | 0.92 |
+| Spread, now | 0.87 | 0.62 |
+
+- The vector knows the present well, and the last seconds badly. The next message does not need them, so the pre-training does not keep them. The strongest feature of phase 6 is one of them. This agrees with the risk written before the test, but it is not a proof of the cause.
+
+### Conclusions
+1. A state vector trained to predict the next message is not better than a few good hand-made features, with one week and a linear probe. **The central hypothesis is not confirmed so far.** It is not rejected either: fine-tuning and longer contexts are not tested.
+2. What 2 test days can see: the interval of P1 against V3 is about +/-0.65 point. With 10 test days it would be about +/-0.3 (computed, if the days are alike). More architectures on this week will mostly give "not proven".
+
+## 2026-12-24: Test of ES, models trained during the night
+
+| Model, round 1 | Validation 02-05, bits per message | First of event | Time |
+|---|---|---|---|
+| A, NQ alone, seed 1 | 5.986 | 6.457 | 1 h 47 |
+| A, NQ alone, seed 2 | 6.000 | 6.472 | 1 h 46 |
+| A, NQ alone, seed 3 | 5.986 | 6.457 | 1 h 47 |
+| C, NQ + ES, seed 1 | 6.458 | 7.236 | 5 h 21 |
+
+- The seed changes the loss of A by 0.014 bit at most: small against the 0.173 bit between the small and the medium model.
+- C also predicts the market of the message and reads another stream: its loss is not comparable with the one of A.
+- C: training 6.301, validation 6.458. The distance is larger than for A (5.988 and 6.000 for seed 2). It can come from the day or from learning by heart. To watch.
+- What the seed changes for the price is not measured yet: the vectors of these models are not computed.
+
+## 2026-12-24: Seeds and ES on the price, rules fixed before any result
+
+### Question
+- Three models of NQ alone differ only by their seed. How much does the skill on the price move by luck? Is the first model with ES (C) above this luck?
+
+### Rules (order of the steps proposed by Claude, started by Alexandre)
+- **Round 1 only**: training 02-03 and 02-04, validation 02-05, test 02-06. No model of round 2 exists for these seeds.
+- **Four models**: A1, A2, A3 (NQ alone, seeds 1 to 3) and C1 (NQ + ES, seed 1). Each one = P0 + its state vector. Same regression, same 5 penalties, same mirror and same decisions as in the probing.
+- **Vector of C**: state after the last message of the merged stream (NQ or ES) with `ts_recv_ns` <= `decision_ts_ns`, after 3650 merged messages. The mirror exchanges up and down in the two markets.
+- **Measure**: skill at 1 min, 09:30-16:00. 10 s, 09:30-10:30 is shown too, but nothing is decided on it (4 blocks).
+- **Luck** = highest skill of A minus lowest skill of A.
+- **Decision**: the other trainings of the ES test (C seeds 2 and 3, then B) are done on this week only if C1 is at least 1 point above the mean of the three A, and above the best A. If not, the test of ES waits for the 13 weeks.
+- One test day and one seed of C: this decides how to use the computing time. It can not prove that ES helps, or that it does not.
+- No placebo and no trades here: the pipeline is the one already checked.
+
+### Code, before any result
+- `src/evaluation/seed_report.py`, `scripts/run_probing_seeds.py`, `configs/models/nq_probing_seeds.yaml`, `configs/training/state_vectors_seeds.yaml`. 2 new tests. The extraction code did not change.
+- Separate code (no `src/`), 6 decisions of 02-06: same vectors for C, normal and mirror. The report was tested with false vectors on one day: not a result.
+- A1 is fitted again: its skill at 1 min must be the 3.43% of P1 in round 1. This is a check.
+
+## 2026-12-24: Shorter horizon, and a new shape for the summaries (no summary trained yet)
+
+### Is 10 s easier than 1 min? (exploratory, saved predictions of the logistic version 3, test days already read)
+
+| NQ | Skill | Direction part | AUC direction, 02-06 / 02-07 | Break-even |
+|---|---|---|---|---|
+| 10 s, 09:30-16:00 | 5.10% [3.82, 6.49] | 0.04% [-0.01, 0.10] | 0.517 / 0.527 | 64.3% |
+| 1 min, 09:30-16:00 | 3.38% [2.07, 4.77] | -0.12% [-0.22, -0.03] | 0.504 / 0.488 | 56.1% |
+| 10 s, 09:30-10:30 | 5.16% [3.04, 7.89] | 0.06% [-0.06, 0.18] | 0.506 / 0.544 | 60.3% |
+| 1 min, 09:30-10:30 | 4.08% [1.90, 6.69] | -0.16% [-0.33, -0.01] | 0.490 / 0.485 | 54.3% |
+
+- 10 s looks easier to predict, but the gain is in the size. The direction part is not different from 0. The needed hit rate is higher.
+- 10 s on 09:30-16:00 has 52 blocks against 8 for 09:30-10:30: a much better test of the signal.
+
+### Summaries: blocks that grow with the distance (idea of Alexandre, numbers proposed by Claude)
+- It replaces the 250 blocks of 2048 messages, before any result on summaries. Reason: for a short horizon, the near past matters more.
+- After the last 2048 messages: 40 blocks of each size 16, 32, 64, 128, 256 and 512, from the nearest to the oldest. 240 summaries, 40,320 messages, about 1 min 15 to 2 min 15 of past at 09:30-16:00.
+- One shape only is tested. The order of the steps (fine-tuning first) and the success rule do not change.
+
+## 2026-12-24: Seeds and ES on the price, results
+
+- Run on the Mac: vectors 1 h 40, regressions 3 min. 5 penalties x 4 models x 2 horizons = 40 models. Report: `reports/phase9_seeds.md`.
+
+| Skill, test day 02-06 | A1 | A2 | A3 | Mean of A | C1 (NQ + ES) | V3 |
+|---|---|---|---|---|---|---|
+| 1 min, 09:30-16:00 | 3.43% | 3.48% | 3.60% | 3.50% | 3.69% | 3.77% |
+| 10 s, 09:30-10:30 | 5.98% | 6.16% | 5.58% | 5.90% | 6.03% | 5.93% |
+
+- **The luck of the seed is small at 1 min: 0.17 point.** At 10 s: 0.58 point, on 4 blocks only.
+- **ES: the rule is not reached.** C1 is above the best A, but only 0.19 point [-0.28, 0.64] above the mean, and 1 point was needed. On the validation day, C1 is worse than the three A (1.0491 against 1.0426 to 1.0446).
+- **Decision, as written before the result: no other training with ES on this week.** The test of ES waits for the 13 weeks. This does not say that ES is useless.
+- None of the four models beats V3 at 1 min. So the result of the probing does not come from a bad seed.
+- Checks: A1 gives the 3.43% of P1. Separate code (no `src/`): same skill for the four models, and same difference between C1 and the mean of A.

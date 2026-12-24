@@ -71,6 +71,23 @@ uv run python scripts/report_pretraining.py configs/training/pretraining.yaml
 
 It needs the tokens (`scripts/build_tokens.py`). Run the same `pretrain.py` command again to go on after a stop.
 
+## Probe the frozen transformer (phase 9)
+
+```bash
+caffeinate -i uv run python scripts/extract_vectors.py configs/training/state_vectors.yaml
+caffeinate -i uv run python scripts/run_probing.py configs/models/nq_probing.yaml
+```
+
+The first command writes about 1.9 GB of vectors with PyTorch. The second one fits the regressions, without PyTorch.
+Run the same command again to go on after a stop.
+
+The other seeds and the NQ + ES model, on round 1:
+
+```bash
+caffeinate -i uv run python scripts/extract_vectors.py configs/training/state_vectors_seeds.yaml
+caffeinate -i uv run python scripts/run_probing_seeds.py configs/models/nq_probing_seeds.yaml
+```
+
 ## Tree
 
 ```

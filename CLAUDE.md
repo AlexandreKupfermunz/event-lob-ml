@@ -210,6 +210,7 @@ data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/interim/<venue>/<symbol>/{mbo,book_state,queue_position}/<session date>.parquet
 data/interim/CME/NQH5_ESH5/merged/<session date>.parquet   merged NQ + ES stream
 data/tokens/CME/NQH5_ESH5/<version>/<session date>.{tokens.npy,times.npy,json}   tokens (phase 7)
+data/vectors/NQH5/<model>/<session date>.{normal,mirror}.{vectors.npy,times.npy,json}   state vectors (phase 9)
 ```
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
 
@@ -264,6 +265,10 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 **Tokens** (phase 7, one row per message of the merged stream)
 - `tokens.npy`: uint8, one column per field, order in `src/tokenizer/fields.py`. `times.npy`: `ts_recv_ns`. The first token is `[SESSION_START]`, so token `i` is row `i - 1` of the merged file.
 - Always open them with `open_session` (`src/tokenizer/token_file.py`): it checks the vocabulary. NQ alone = `find_market_rows`, with `market_gap_ns` and never `gap_ns`.
+
+**State vectors** (phase 9, one row per decision, 256 columns)
+- State of the frozen transformer after the last NQ message with `ts_recv_ns` <= `decision_ts_ns`. Read them with `read_vectors` (`src/training/vector_file.py`). `mirror` = up and down exchanged, for the training days only.
+- `nq_round1`, `nq_round2` and `untrained` are three different models: never compare or mix their vectors.
 
 **Calendar events**
 `ts_ns | type (CPI, NFP, FOMC, open, close, roll, holiday) | details`

@@ -70,16 +70,21 @@ class LogisticModel:
         return self.regression.predict_proba(self.scaler.transform(prepare_for_a_line(self.names, matrix)))
 
 
-def fit_logistic_models(names, matrix, classes, penalties):
-    """Fits one model per penalty, on the training rows and their mirror. Returns penalty -> model."""
-    all_rows, all_classes = add_mirror_rows(names, matrix, classes)
-    prepared = prepare_for_a_line(names, all_rows).astype(np.float64)
+def fit_on_rows(names, rows, classes, penalties):
+    """Fits one model per penalty. The rows already contain the mirror rows. Returns penalty -> model."""
+    prepared = prepare_for_a_line(names, rows).astype(np.float64)
     scaler = Scaler(prepared)
     scaled = scaler.transform(prepared)
     models = {}
     for penalty in penalties:
         # scikit-learn uses the sum of the losses, so the penalty is multiplied by the number of rows.
         regression = LogisticRegression(alpha=penalty * len(scaled), max_iter=5000, tol=TOLERANCE)
-        regression.fit(scaled, all_classes)
+        regression.fit(scaled, classes)
         models[penalty] = LogisticModel(names, scaler, regression)
     return models
+
+
+def fit_logistic_models(names, matrix, classes, penalties):
+    """Fits one model per penalty, on the training rows and their mirror. Returns penalty -> model."""
+    all_rows, all_classes = add_mirror_rows(names, matrix, classes)
+    return fit_on_rows(names, all_rows, all_classes, penalties)

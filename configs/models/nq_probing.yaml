@@ -1,0 +1,63 @@
+# Phase 9: probing of the frozen transformer on NQ. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-23). Do not change them after a result.
+
+penalties: [0.0001, 0.001, 0.01, 0.1, 1.0]     # the choice is made on the validation day
+
+market: NQ
+features_dir: data/interim/CME/NQH5/features
+vectors_dir: data/vectors/NQH5
+predictions_dir: data/predictions/NQH5/probing
+report_path: reports/phase9_probing.md
+
+barrier_multiple: 0.75
+commission_ticks: 1.0                          # $5 per round trip, assumption
+decision_interval_seconds: 1
+
+# version: features of phase 6. vectors: none, trained (transformer of the round) or untrained (control).
+models:
+  - {name: P1, version: 0, vectors: trained}
+  - {name: P2, version: 3, vectors: trained}
+  - {name: Control, version: 0, vectors: untrained}
+
+# Predictions of phase 6, not trained again.
+saved_models:
+  - {name: P0, version: 0, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V1, version: 1, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: V3, version: 3, predictions_dir: data/predictions/NQH5/logistic}
+  - {name: LightGBM V4, version: 4, predictions_dir: data/predictions/NQH5/lightgbm}
+models_without_direction: [P0]                 # no signed feature: up and down are the same for it
+
+rounds:
+  - name: "1"
+    labels_dir: data/interim/CME/NQH5/labels_round1
+    trained_vectors: nq_round1
+    training: ["2025-02-03", "2025-02-04"]
+    validation: "2025-02-05"
+    test: "2025-02-06"
+  - name: "2"
+    labels_dir: data/interim/CME/NQH5/labels
+    trained_vectors: nq_round2
+    training: ["2025-02-03", "2025-02-04", "2025-02-05"]
+    validation: "2025-02-06"
+    test: "2025-02-07"
+
+tests:
+  - {name: "Main test", horizon_seconds: 60, window: ["09:30", "16:00"], comparisons: [[P1, V3]]}
+  - {name: "Second test", horizon_seconds: 10, window: ["09:30", "10:30"], comparisons: [[P1, V3], [P1, LightGBM V4]]}
+secondary_comparisons: [[P1, V1], [P2, V3], [P1, Control]]
+smallest_gain: 0.01                            # success rule: at least 1 point of skill
+
+placebo:
+  horizon_seconds: 60
+  window: ["09:30", "16:00"]
+  moved_seconds: 7200
+  models:
+    - {name: P0, version: 0, vectors: none}
+    - {name: V3, version: 3, vectors: none}
+    - {name: P1, version: 0, vectors: trained}
+  comparisons: [[P1, P0], [P1, V3], [V3, P0]]
+
+top_shares: [0.01, 0.02, 0.05]
+block_seconds: 900
+draw_count: 10000
+seed: 1

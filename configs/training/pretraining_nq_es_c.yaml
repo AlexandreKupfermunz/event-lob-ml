@@ -1,0 +1,38 @@
+# Phase 9, version C of the ES test: merged NQ + ES stream, round 1, seed 1. Paths are relative to the repo root.
+# Same settings as pretraining.yaml, medium size only. Only the stream and the context change.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+checkpoint_dir: data/checkpoints/phase8/nq_es_c_round1
+references_path: configs/training/references.yaml
+report_path: reports/phase8_pretraining_nq_es_c.md
+
+stream: NQ+ES
+training: ["2025-02-03", "2025-02-04"]
+validation: "2025-02-05"
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+
+sizes:
+  - {name: medium, width: 256, layers: 6, heads: 4}
+context: 3650                        # about 2048 NQ messages and 1602 ES messages
+chained_heads: true
+
+sequences_per_step: 8
+most_passes: 10
+patience_passes: 2
+smallest_gain_bits: 0.005
+precision: bfloat16
+learning_rate: 0.001
+last_learning_rate_share: 0.1        # the learning rate ends at this share of its highest value
+warm_up_steps: 500
+weight_decay: 0.01
+largest_gradient: 1.0
+seed: 1
+
+# Used by scripts/check_memory.py only.
+memory_check: {sequences: 8, context: 256, steps: 600, learning_rate: 0.001, largest_bits: 0.5}
+
+# Used by the report only.
+success_gain_bits: 0.3               # below the best reference
+size_gain_bits: 0.05                 # the medium model must win at least this
+best_reference: previous message, chained

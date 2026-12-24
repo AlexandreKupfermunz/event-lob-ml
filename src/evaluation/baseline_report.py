@@ -162,11 +162,9 @@ def collect_trades(config, test_config, results, version, top_share):
     return np.concatenate(times), np.concatenate(gains), np.concatenate(costs), signal_count, decision_count
 
 
-def build_trade_lines(config, test_config, results):
-    """Gain after costs of the most confident decisions."""
+def build_trade_lines(config, test_config, results, versions):
+    """Gain after costs of the most confident decisions. versions: only those that know a direction."""
     rows = []
-    # Without a signed feature, P(up) = P(down): the confidence would be only a rounding noise.
-    versions = [version for version in config["versions"] if knows_direction(version)]
     for version in versions:
         for top_share in config["top_shares"]:
             times, gains, costs, signal_count, decision_count = collect_trades(
@@ -184,8 +182,7 @@ def build_trade_lines(config, test_config, results):
                 number_text(value + mean_cost, 2), number_text(mean_cost, 2), number_text(value, 2),
                 "[" + number_text(low, 2) + ", " + number_text(high, 2) + "]",
             ])
-    return ["Trades of the two test days, one position at a time. Means in ticks. No latency. "
-            "Version 0 has no trade: nothing in it makes a difference between up and down.", ""] + build_table(
+    return build_table(
         ["Version", "Real share of signals", "Trades", "Won", "Before costs", "Cost", "After costs", "95% interval"], rows)
 
 
@@ -223,7 +220,11 @@ def build_report(config, results, references):
         lines += build_comparison_lines(config, losses)
         if len(references) > 0:
             lines += build_reference_lines(config, losses)
-        lines += build_trade_lines(config, test_config, results)
+        lines += ["Trades of the two test days, one position at a time. Means in ticks. No latency. "
+                  "Version 0 has no trade: nothing in it makes a difference between up and down.", ""]
+        # Without a signed feature, P(up) = P(down): the confidence would be only a rounding noise.
+        versions = [version for version in config["versions"] if knows_direction(version)]
+        lines += build_trade_lines(config, test_config, results, versions)
     if config["model"] == "lightgbm":
         lines += build_importance_lines(config, results)
     lines += build_choice_lines(config, results)

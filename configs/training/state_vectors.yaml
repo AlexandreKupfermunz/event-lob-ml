@@ -1,0 +1,23 @@
+# Phase 9: state vectors of the frozen transformers, NQ alone. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-23). Context, precision and size come from the saves.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+labels_dir: data/interim/CME/NQH5/labels        # only the times of the decisions are read here
+vectors_dir: data/vectors/NQH5
+
+models:
+  - name: nq_round1
+    checkpoint: data/checkpoints/phase8/nq_round1/medium/best.pt
+    sessions: ["2025-02-03", "2025-02-04", "2025-02-05", "2025-02-06"]
+    mirror_sessions: ["2025-02-03", "2025-02-04"]
+  - name: nq_round2
+    checkpoint: data/checkpoints/phase8/nq_round2/medium/best.pt
+    sessions: ["2025-02-03", "2025-02-04", "2025-02-05", "2025-02-06", "2025-02-07"]
+    mirror_sessions: ["2025-02-03", "2025-02-04", "2025-02-05"]
+  # The control: same architecture, first random weights. The save only gives the settings.
+  - name: untrained
+    checkpoint: data/checkpoints/phase8/nq_round1/medium/best.pt
+    untrained_seed: 1
+    sessions: ["2025-02-03", "2025-02-04", "2025-02-05", "2025-02-06", "2025-02-07"]
+    mirror_sessions: ["2025-02-03", "2025-02-04", "2025-02-05"]

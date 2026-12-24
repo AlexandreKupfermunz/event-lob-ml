@@ -4,7 +4,7 @@ from src.eda.report_text import build_table, number_text
 from src.evaluation.token_loss import EVERY_MESSAGE, FIRST_OF_EVENT
 
 # Number of messages already read, both limits included.
-PAST_LIMITS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 1500, 2048]
+PAST_LIMITS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 1500, 2048, 3000, 3650]
 
 
 def yes_or_no(is_true):
