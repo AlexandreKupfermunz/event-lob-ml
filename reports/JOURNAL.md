@@ -1233,3 +1233,16 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - **The Sunday was really broken** (separate code, raw files): none of the messages before Monday has the snapshot flag. Among the orders that are in the Sunday list and in the Monday snapshot at the same price, up to 10% of the neighbours in a queue are in the wrong order (14 of 144 for NQ, 489 of 5,100 for ES). A few of them can have lost their place normally between the two.
 - So steps 1 to 3 work on a new contract, a new year and a broken Sunday.
 - The tokens of this week use the vocabulary v1, fitted on February 2025. They are only a test: they are built again with version 2 (step 5).
+
+## 2026-12-25: Several weeks, step 4, macro calendar, rules fixed before the code
+
+### Rules (approved by Alexandre)
+1. Three types only, as before: NFP, CPI and FOMC.
+2. The real release date, not the planned one. Some releases were moved in autumn 2025 because of the US government shutdown, and the weeks of 2025-10-05 and 2025-11-30 are in this period.
+3. Official sources only (BLS and Federal Reserve), with the link next to each date.
+4. Protection: the code stops if a week is not marked as checked in the calendar, even if it has no release. Today, a missing week would give "nothing planned" without any warning.
+5. Test on the data: in the week of 2026-01-11, the activity must jump at the minute of each release.
+
+### Release days: not a separate strategy
+- Question of Alexandre: why not trade only the release days? Reasons against it: the direction depends on a number that is not in the book, the NQ spread was 25 ticks at 8:30:00 and 147 ticks 4.5 s later (NFP of 2025-02-07), about 32 releases per year give an error of about 9 points on a hit rate, and too few examples to train.
+- **Decision**: train on all the days, with the calendar as a feature. The rule of decision does not change (expected gain above the cost). The results are also shown apart for release days and normal days, as an exploratory analysis only.
