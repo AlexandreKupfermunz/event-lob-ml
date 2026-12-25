@@ -90,9 +90,10 @@ def run_session(config, session_name, root):
         state_paths[config["merged_names"][market["symbol"]]] = state_path
         loaders.append(build_loader(merged_path, state_path, market["symbol"], symbol_codes, config["block_rows"]))
     verify_state_files(merged_path, state_paths)
+    session_date = datetime.date.fromisoformat(session_name)
     columns = compute_session(
-        loaders[0], loaders[1], build_session(datetime.date.fromisoformat(session_name)),
-        load_major_times(root / config["calendar_path"]), config["fast_messages"],
+        loaders[0], loaders[1], build_session(session_date),
+        load_major_times(root / config["calendar_path"], session_date), config["fast_messages"],
         config["decision_interval_seconds"],
     )
     metadata = {

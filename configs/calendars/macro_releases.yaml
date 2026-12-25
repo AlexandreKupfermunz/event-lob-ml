@@ -1,14 +1,44 @@
-# US macro numbers of the prototype week. Times are in New York.
-# Source: https://www.bls.gov/schedule/2025/02_sched.htm (read on 2026-12-23).
+# US macro numbers of the 14 weeks of configs/weeks.yaml. Times are in New York.
+# Rules: reports/JOURNAL.md, 2026-12-25. Real release dates, official sources only (BLS and Federal Reserve).
 #
-# Only the major numbers are used by the features: NFP, CPI and FOMC.
-# The others are written here to explain a strange minute, not to train a model.
-# Not checked yet, so not in the list: the numbers that are not from the BLS (ISM, jobless claims...).
+# Only the major numbers are used by the features: NFP, CPI and FOMC (the statement, at 14:00).
+# The others are written here to explain a strange minute, not to train a model. This list is not complete.
+#
+# A new week: read the three lists below, write its releases, then add it to `checked_weeks`.
+# The code stops if a week is not in `checked_weeks`, even if it has no release.
+#   NFP:  https://www.bls.gov/bls/news-release/empsit.htm            (the date is in the name of each file)
+#   CPI:  https://www.bls.gov/bls/news-release/cpi.htm
+#   FOMC: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+#   Dates moved by the lapses in appropriations: https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm
 
 major_types: ["NFP", "CPI", "FOMC"]
+other_types: ["JOLTS", "METRO_EMPLOYMENT", "PRODUCTIVITY"]
+
+checked_weeks:                  # by their Sunday. The note says what could be a surprise.
+  - {sunday: "2025-02-02", checked_on: "2026-12-25", note: "NFP on Friday"}
+  - {sunday: "2025-03-23", checked_on: "2026-12-25", note: "no major release"}
+  - {sunday: "2025-05-11", checked_on: "2026-12-25", note: "CPI on Tuesday"}
+  - {sunday: "2025-07-06", checked_on: "2026-12-25", note: "no major release (NFP on 07-03, CPI on 07-15)"}
+  - {sunday: "2025-08-17", checked_on: "2026-12-25", note: "no major release. Friday 08-22: FOMC statement on longer-run goals, not a rate decision"}
+  - {sunday: "2025-10-05", checked_on: "2026-12-25", note: "no major release. Shutdown: NFP of 10-03 moved to 11-20, CPI of September on 10-24"}
+  - {sunday: "2025-11-30", checked_on: "2026-12-25", note: "no major release. NFP planned on 12-05, moved to 12-16"}
+  - {sunday: "2026-01-11", checked_on: "2026-12-25", note: "CPI on Tuesday. NFP was on 01-09"}
+  - {sunday: "2026-03-01", checked_on: "2026-12-25", note: "NFP on Friday"}
+  - {sunday: "2026-04-19", checked_on: "2026-12-25", note: "no major release"}
+  - {sunday: "2026-06-07", checked_on: "2026-12-25", note: "CPI on Wednesday"}
+  - {sunday: "2026-07-26", checked_on: "2026-12-25", note: "FOMC on Wednesday"}
+  - {sunday: "2026-09-13", checked_on: "2026-12-25", note: "FOMC on Wednesday. CPI was on 09-11"}
+  - {sunday: "2026-11-01", checked_on: "2026-12-25", note: "NFP on Friday"}
 
 releases:
-  - {date: "2025-02-04", time: "10:00", type: "JOLTS"}
-  - {date: "2025-02-05", time: "10:00", type: "METRO_EMPLOYMENT"}
-  - {date: "2025-02-06", time: "08:30", type: "PRODUCTIVITY"}
-  - {date: "2025-02-07", time: "08:30", type: "NFP"}
+  - {date: "2025-02-04", time: "10:00", type: "JOLTS", source: "https://www.bls.gov/schedule/2025/02_sched.htm"}
+  - {date: "2025-02-05", time: "10:00", type: "METRO_EMPLOYMENT", source: "https://www.bls.gov/schedule/2025/02_sched.htm"}
+  - {date: "2025-02-06", time: "08:30", type: "PRODUCTIVITY", source: "https://www.bls.gov/schedule/2025/02_sched.htm"}
+  - {date: "2025-02-07", time: "08:30", type: "NFP", source: "https://www.bls.gov/news.release/archives/empsit_02072025.htm"}
+  - {date: "2025-05-13", time: "08:30", type: "CPI", source: "https://www.bls.gov/news.release/archives/cpi_05132025.htm"}
+  - {date: "2026-01-13", time: "08:30", type: "CPI", source: "https://www.bls.gov/news.release/archives/cpi_01132026.htm"}
+  - {date: "2026-03-06", time: "08:30", type: "NFP", source: "https://www.bls.gov/news.release/archives/empsit_03062026.htm"}
+  - {date: "2026-06-10", time: "08:30", type: "CPI", source: "https://www.bls.gov/news.release/archives/cpi_06102026.htm"}
+  - {date: "2026-07-29", time: "14:00", type: "FOMC", source: "https://www.federalreserve.gov/monetarypolicy/fomcpresconf20260729.htm"}
+  - {date: "2026-09-16", time: "14:00", type: "FOMC", source: "https://www.federalreserve.gov/monetarypolicy/fomcpresconf20260916.htm"}
+  - {date: "2026-11-06", time: "08:30", type: "NFP", source: "https://www.bls.gov/news.release/archives/empsit_11062026.htm"}

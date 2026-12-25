@@ -8,7 +8,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from src.calendars.cme_sessions import CmeSession
-from src.calendars.macro_calendar import load_major_times, minutes_since_release, minutes_to_release
 from src.eda.quotes import Quotes
 from src.events.merged_schema import LETTER_TYPE
 from src.features.feature_run import compute_session
@@ -270,21 +269,6 @@ def test_move_in_barriers():
     result = add_barrier_features(columns, np.array([40.0]))
     assert result["own_move_60"][0] == pytest.approx(0.25)
     assert result["gap_60"][0] == pytest.approx(-0.25)
-
-
-def test_calendar(tmp_path):
-    path = tmp_path / "macro.yaml"
-    path.write_text(
-        'major_types: ["NFP"]\n'
-        'releases:\n'
-        '  - {date: "2025-02-04", time: "10:00", type: "JOLTS"}\n'
-        '  - {date: "2025-02-07", time: "08:30", type: "NFP"}\n', encoding="utf-8")
-    releases = load_major_times(path)
-    expected = datetime.datetime(2025, 2, 7, 13, 30, tzinfo=datetime.timezone.utc)
-    assert releases.tolist() == [int(expected.timestamp()) * SECOND]
-    times = releases[0] + np.array([-120, -20, 0, 15]) * 60 * SECOND
-    assert minutes_to_release(times, releases).tolist() == [60, 20, 60, 60]
-    assert minutes_since_release(times, releases).tolist() == [60, 60, 0, 15]
 
 
 def test_sum_between_and_ofi_use_both_ends():

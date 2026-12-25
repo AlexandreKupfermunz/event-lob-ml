@@ -151,7 +151,7 @@ My DSAI bachelor thesis is probably about **continual learning on time series**.
 | CL, GC | Databento | test whether the tokenizer generalizes |
 
 #### Calendars (free)
-BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), tz database.
+BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), tz database. The macro releases of the 14 weeks are in `configs/calendars/macro_releases.yaml`, each one with its official link. The code stops if the week of a session is not in `checked_weeks`. After `run_week.py`, run `scripts/check_macro_releases.py <Sunday>`: the activity must jump at each release.
 
 #### Rejected, and why
 | Source | Reason |
@@ -287,7 +287,7 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - Context: spread, best bid size, best ask size, imbalance of levels 1 to 5, mid move, time of day (30 min, New York).
 - **The book of a token is the one AFTER its message** (decision of 2026-12-23): it is known when the message arrives. In the middle of an event, it stays the book before the event. The distances are measured from the best price BEFORE the event.
 - In every field: 0 = `[PAD]`, 1 = no value. The vocabulary is in `configs/tokenizer/vocabulary_<version>.json`.
-- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, but they are not used: a sequence never crosses two sessions (decision of 2026-12-25). No `[MACRO_EVENT]` for now: no such event in the training days.
+- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, but they are not used: a sequence never crosses two sessions (decision of 2026-12-25). No `[MACRO_EVENT]` for now. The 9 training weeks have 2 NFP and 2 CPI, but no FOMC: to decide with version 2 of the vocabulary.
 - Prices are always **relative** (in ticks), never absolute.
 - Predicting the next token = one **classification** per field (cross-entropy).
 

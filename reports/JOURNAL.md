@@ -1246,3 +1246,47 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 ### Release days: not a separate strategy
 - Question of Alexandre: why not trade only the release days? Reasons against it: the direction depends on a number that is not in the book, the NQ spread was 25 ticks at 8:30:00 and 147 ticks 4.5 s later (NFP of 2025-02-07), about 32 releases per year give an error of about 9 points on a hit rate, and too few examples to train.
 - **Decision**: train on all the days, with the calendar as a feature. The rule of decision does not change (expected gain above the cost). The results are also shown apart for release days and normal days, as an exploratory analysis only.
+
+## 2026-12-25: Several weeks, step 4, macro calendar, results
+
+### Delivered
+- `configs/calendars/macro_releases.yaml` (14 weeks), `src/calendars/macro_calendar.py`, `src/calendars/release_activity.py`, `src/calendars/release_report.py`, `scripts/check_macro_releases.py`, `tests/test_macro_calendar.py`. Net: 8 more tests.
+- Report: `reports/weeks/2026-01-11/macro_releases.md`.
+
+### The releases (read on the BLS and Federal Reserve sites on 2026-12-25, New York time)
+
+| Week | Role | Release |
+|---|---|---|
+| 2025-02-02 | training | NFP, 02-07, 8:30 |
+| 2025-05-11 | training | CPI, 05-13, 8:30 |
+| 2026-01-11 | training | CPI, 01-13, 8:30 |
+| 2026-03-01 | training | NFP, 03-06, 8:30 |
+| 2026-06-07 | validation | CPI, 06-10, 8:30 |
+| 2026-07-26 | final test | FOMC, 07-29, 14:00 |
+| 2026-09-13 | final test | FOMC, 09-16, 14:00 |
+| 2026-11-01 | final test | NFP, 11-06, 8:30 |
+
+- The 6 other weeks have no major release: 2025-03-23, 2025-07-06, 2025-08-17, 2025-10-05, 2025-11-30, 2026-04-19.
+- Shutdown of autumn 2025: the NFP planned on 2025-12-05 was published on 12-16, so the week of 2025-11-30 has none. The week of 2025-10-05 had none planned.
+- FOMC = the statement after a meeting. The statement on longer-run goals of Friday 2025-08-22 and the minutes are not counted.
+
+### Protection
+- The code stops if the week of a session is not checked. It also stops for an unknown type (a typing mistake would hide a release), a source that is not the BLS or the Federal Reserve, or a release outside the checked weeks.
+
+### Test on the data
+- Rule, written by Claude before looking at the week: the minute of the release has at least 3 times the messages of a usual minute (median of the 30 minutes before), and it is the busiest minute from 30 minutes before to 30 minutes after.
+- **CPI of 2026-01-13: good for both markets.** NQ: 65,809 messages against 3,566 (18.5 times). ES: 53,820 against 1,762 (30.5 times). The 4 other days at 8:30: 1.1 to 2.9 times.
+- NFP of 2025-02-07: 26.1 times (NQ) and 26.6 times (ES). This jump was already known.
+- Controls on 2026-01-13: 7:30, 8:29 and 8:31 are refused, and so is 8:30 on the next day.
+- Separate code (no `src/`): same counts, with `ts_recv` and with `ts_event`.
+- **Limits**: 9:30 passes on any normal day, because of the cash open. A smaller number can pass too (ES, 2025-02-05, 8:30: 4.1 times). So the test finds a wrong hour, but it does not replace the official source.
+
+### The features of the prototype week do not change
+- The two calendar columns are equal to the saved files on the 5 sessions. The complete file of 02-07 was built again: the 86 columns are equal.
+- Linux check: 218 passed, 2 skipped, 4 failed because of an old scikit-learn (known). To run on the Mac: 224 tests expected.
+
+### Problem found: no FOMC before the final test
+- Training: 2 NFP and 2 CPI. Validation: 1 CPI. Final test: 2 FOMC and 1 NFP. The model will never learn from an FOMC, and we cannot see on the validation weeks how it behaves at 14:00 on such a day.
+- The weeks are not changed: they were chosen by a rule, and moving them now would be a choice made after looking.
+- **Proposed, to be approved before phase 11**: the main result keeps all the days, and the FOMC days are also shown apart. 4 releases in training are also too few to learn a separate behaviour for each type.
+- For step 5: `[MACRO_EVENT]` must be decided again. The reason written before ("no such event in the training days") is not true any more with the 9 training weeks.
