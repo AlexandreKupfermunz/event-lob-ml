@@ -1199,3 +1199,37 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Labels and features are not in the command yet: they need the shape of the day of the training weeks (step 6).
 - The validation of a training is still one single day. How to use the 10 days of the validation weeks is to be decided before the training.
 - The rows of the sessions in memory: about 6 GB for the 9 training weeks (computed: 761 million NQ messages x 8 bytes). To reduce at step 7.
+
+## 2026-12-25: Several weeks, step 3, download in stages (nothing is bought)
+
+### Rules (approved by Alexandre before the code)
+1. Exact price first, then the script waits for "yes".
+2. One week at a time, NQ and ES. A stop never pays twice.
+3. Limit: the total cannot go above the credits ($125), except with `--use-personal-budget`, and never above $225.
+4. A week of the final test is refused. No option can change it.
+5. The days with a known problem are shown before the question.
+
+### Delivered
+- `scripts/download_week.py`, `src/ingestion/week_download.py`, `src/ingestion/spending.py`, `configs/budget.yaml`, `tests/test_week_download.py` (10 new tests), 1 new test for the estimate.
+- **Money already spent** = the price of every batch job of the account, also those bought on the web site, and the files of the repo that the account does not price yet. Streaming is not counted. The Billing page stays the reference.
+- **Double payment**: before a purchase, the script looks in the account for a job with exactly the same data. So even if the network is cut just after the purchase, before the id is saved, the job is found again.
+- After each file, the billed price is compared with the price shown.
+- `estimate_weeks.py` now reads the credits left, and the weeks still to buy, instead of numbers written by hand.
+
+### Checks
+- Tests with a fake Databento: "no" buys nothing, two kinds of network cut, a file without its line in the MANIFEST. In each case, 4 jobs are paid and not more.
+- On the real MANIFEST, without network: $13.25 spent, the prototype week is complete, 13 weeks to buy.
+- Checked in the official docs (2026-12-25): `list_jobs` gives only the id, the state and the date. The price and the data of a job are in `get_job_details`.
+- **Not tested**: the real calls, because they need the key. The first real test is the week of 2026-01-11.
+
+## 2026-12-25: First new week, 2026-01-11 (NQH6, ESH6), bought and built
+
+- Bought by Alexandre with `download_week.py`: $14.12, billed exactly as shown. Total spent: $27.38. Credits left: about $97.62, to check on the Billing page.
+- `run_week.py` on the Mac: 16.4 minutes, no failed check. Reports: `reports/weeks/2026-01-11/`.
+- 90,224,268 NQ messages in the raw file, as in the estimate of Databento. 198,017 are before Monday 00:00 UTC and are ignored (109,725 for ES).
+- **Book: 8 daily snapshots out of 8 are equal**, order by order, in queue order (Tuesday to Friday sessions, both markets). The snapshot of Monday is the start, so it cannot be compared.
+- 0 unknown order, 0 FIFO error without explanation (3.55 million tests), 0 fill that does not fit the book. 115 FIFO errors after two icebergs in the same event: the known limit.
+- Merged stream: 150,082,506 rows, 0 problem.
+- **The Sunday was really broken** (separate code, raw files): none of the messages before Monday has the snapshot flag. Among the orders that are in the Sunday list and in the Monday snapshot at the same price, up to 10% of the neighbours in a queue are in the wrong order (14 of 144 for NQ, 489 of 5,100 for ES). A few of them can have lost their place normally between the two.
+- So steps 1 to 3 work on a new contract, a new year and a broken Sunday.
+- The tokens of this week use the vocabulary v1, fitted on February 2025. They are only a test: they are built again with version 2 (step 5).

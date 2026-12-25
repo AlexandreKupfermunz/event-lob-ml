@@ -53,16 +53,33 @@ def estimate_request(client, dataset, schema, symbols, stype_in, start, end):
     return estimate
 
 
-def get_or_submit_job(client, dataset, schema, symbols, stype_in, start, end, job_path):
+def build_job_path(output_path):
+    """Small file next to the data file, with the id and the price of its job."""
+    return output_path.with_name(output_path.name + ".job.json")
+
+
+def save_job(job_path, job_id, estimated_cost_usd=None, billed_cost_usd=None):
+    """Remembers a job that is paid. A price is None when it is not known."""
+    content = {"job_id": job_id, "estimated_cost_usd": estimated_cost_usd, "billed_cost_usd": billed_cost_usd}
+    job_path.parent.mkdir(parents=True, exist_ok=True)
+    job_path.write_text(json.dumps(content), encoding="utf-8")
+
+
+def read_job_id(job_path):
+    """Id of the job of a file."""
+    return json.loads(job_path.read_text(encoding="utf-8"))["job_id"]
+
+
+def get_or_submit_job(client, dataset, schema, symbols, stype_in, start, end, job_path, estimated_cost_usd=None):
     """Returns the batch job id. Submits a new job only if none was saved before.
 
     Submitting a job costs money, once. The job id is saved on disk right away,
     so a restarted script reuses the same job and does not pay again.
     """
     if job_path.exists():
-        saved_job = json.loads(job_path.read_text(encoding="utf-8"))
-        print("  Reusing the job already paid:", saved_job["job_id"])
-        return saved_job["job_id"]
+        job_id = read_job_id(job_path)
+        print("  Reusing the job already paid:", job_id)
+        return job_id
 
     job = client.batch.submit_job(
         dataset=dataset, schema=schema, symbols=symbols,
@@ -70,8 +87,7 @@ def get_or_submit_job(client, dataset, schema, symbols, stype_in, start, end, jo
         encoding="dbn", compression="zstd",
         split_duration="none", delivery="download",
     )
-    job_path.parent.mkdir(parents=True, exist_ok=True)
-    job_path.write_text(json.dumps({"job_id": job["id"]}), encoding="utf-8")
+    save_job(job_path, job["id"], estimated_cost_usd)
     print("  Job submitted:", job["id"])
     return job["id"]
 
@@ -111,7 +127,7 @@ def find_data_file(files):
     return data_files[0]
 
 
-def download_request(client, dataset, schema, symbols, stype_in, start, end, output_path):
+def download_request(client, dataset, schema, symbols, stype_in, start, end, output_path, estimated_cost_usd=None):
     """Downloads one request with a Databento batch job.
 
     Why batch and not streaming: streaming is billed per byte sent, so a restart
@@ -119,9 +135,9 @@ def download_request(client, dataset, schema, symbols, stype_in, start, end, out
     The final name is given only after the checksum is verified,
     so a final file that exists is always complete.
     """
-    job_path = output_path.with_name(output_path.name + ".job.json")
+    job_path = build_job_path(output_path)
     job_id = get_or_submit_job(
-        client, dataset, schema, symbols, stype_in, start, end, job_path,
+        client, dataset, schema, symbols, stype_in, start, end, job_path, estimated_cost_usd,
     )
     wait_until_done(client, job_id)
 

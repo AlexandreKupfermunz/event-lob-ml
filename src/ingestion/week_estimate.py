@@ -27,9 +27,15 @@ class WeekEstimate:
     problems: list             # days that Databento does not call "available"
 
 
-def list_weeks_to_buy(config):
-    """The weeks of the plan that are not bought yet."""
-    return [week for week in config["weeks"] if week["sunday"] not in config["already_bought"]]
+def list_weeks_to_buy(config, raw_root):
+    """The weeks of the plan without their raw files on the disk."""
+    to_buy = []
+    for week in config["weeks"]:
+        start = week["sunday"].replace("-", "") + "T0000_*.dbn.zst"
+        files = list((raw_root / "databento" / config["dataset"] / "mbo").glob("*/" + start))
+        if len(files) < len(config["markets"]):
+            to_buy.append(week)
+    return to_buy
 
 
 def find_problems(client, dataset, sunday):
@@ -109,9 +115,8 @@ def build_week_table(config, estimates):
     return build_table(headers + ["Week, $", "Of which Sunday, $", "Days with a problem"], rows)
 
 
-def build_budget_table(config, estimates):
+def build_budget_table(config, estimates, credits):
     """What is left to pay, with all the weeks, then without some training weeks."""
-    credits = config["credits_left_usd"]
     kept = list(estimates)
     names = ["All the weeks"]
     totals = [sum(week_cost(estimate) for estimate in kept)]
@@ -133,12 +138,13 @@ def build_budget_table(config, estimates):
                        rows)
 
 
-def build_report(config, estimates, asked_at):
+def build_report(config, estimates, asked_at, spent_usd):
     """The whole report."""
+    credits = max(0.0, config["credits_usd"] - spent_usd)
     first_broken = config["broken_sunday_snapshots_since"]
     broken = [estimate.sunday.isoformat() for estimate in estimates if estimate.sunday.isoformat() >= first_broken]
     lines = [
-        "# Price of the 13 weeks (plan B)", "",
+        "# Price of the weeks to buy (plan B)", "",
         "Written by `scripts/estimate_weeks.py`, prices of Databento on " + asked_at + ". **Nothing is bought.**", "",
         "- Each week: Sunday 00:00 UTC to Friday 17:30 New York, `" + "` and `".join(config["schemas"]) + "`.",
         "- Billable size: {:,.1f} GB (not compressed).".format(sum(estimate.billable_gb for estimate in estimates)),
@@ -148,6 +154,6 @@ def build_report(config, estimates, asked_at):
     ]
     lines += build_week_table(config, estimates)
     lines += ["## Budget", "", "Credits left: ${:.2f}. Personal budget: ${} at most. Taxes are not included."
-              .format(config["credits_left_usd"], config["personal_budget_usd"]), ""]
-    lines += build_budget_table(config, estimates)
+              .format(credits, config["personal_budget_usd"]), ""]
+    lines += build_budget_table(config, estimates, credits)
     return "\n".join(lines).rstrip() + "\n"

@@ -13,8 +13,9 @@ from src.ingestion.week_estimate import build_report, estimate_week, list_weeks_
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = yaml.safe_load((PROJECT_ROOT / "configs/downloads/full_period_weeks.yaml").read_text(encoding="utf-8"))
 CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/weeks.yaml").read_text(encoding="utf-8")))
+CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/budget.yaml").read_text(encoding="utf-8")))
 CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/known_data_problems.yaml").read_text(encoding="utf-8")))
-WEEKS = list_weeks_to_buy(CONFIG)
+WEEKS = CONFIG["weeks"][1:]           # without the prototype week
 
 
 class FakeMetadata:
@@ -93,7 +94,18 @@ def test_estimate_and_report():
     assert estimates[1].problems == ["2025-05-13 degraded"]
     assert estimates[2].problems == []
     assert ("mbo", "NQM5", "2025-03-23T00:00:00Z", "2025-03-28T21:30:00Z") in client.metadata.requests
-    report = build_report(CONFIG, estimates, "today")
+    report = build_report(CONFIG, estimates, "today", 13.26)
     assert "2025-05-13 degraded" in report
     assert "| All the weeks | 13 | 260.26 | 148.52 | **no** |" in report
     assert "| Then without 2026-01-11 | 10 | 200.20 | 88.46 | yes |" in report
+
+
+def test_a_week_on_the_disk_is_not_to_buy(tmp_path):
+    """Both markets are needed."""
+    folder = tmp_path / "databento" / CONFIG["dataset"] / "mbo"
+    for contract in ["NQH5", "ESH5", "NQM5"]:
+        (folder / contract).mkdir(parents=True)
+    (folder / "NQH5" / "20250202T0000_20250207T2200.dbn.zst").touch()
+    (folder / "ESH5" / "20250202T0000_20250207T2200.dbn.zst").touch()
+    (folder / "NQM5" / "20250323T0000_20250328T2130.dbn.zst").touch()
+    assert list_weeks_to_buy(CONFIG, tmp_path) == WEEKS
