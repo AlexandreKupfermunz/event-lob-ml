@@ -1023,3 +1023,89 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 2. What works: the pre-training gives a representation about as good as the 14 hand-made features of the same past, and much better than the same network without pre-training at 10 s.
 3. Probable reason, not proven: 2 or 3 training days are only about 16,000 to 25,000 independent windows of 10 s, for 5.3 million weights. The next messages are plentiful, the labels are not.
 4. **No other architecture is tried on this week**: the two test days have been read too many times.
+
+## 2026-12-25: Phase 10 on the prototype week, rules fixed before any code and any result
+
+### Question
+- The market changes from day to day. When a new day arrives, how should the model be updated? Does an update make it better on the next day, and does it forget the old days?
+- **Goal of this week: test the code and the method.** No research conclusion: there are only two test days.
+
+### Decisions (approved by Alexandre)
+
+| | Old days (already learned) | Update day | Measure day | Start | Full retraining |
+|---|---|---|---|---|---|
+| Step 1 | 02-03, 02-04 | 02-05 | 02-06 | `nq_round1` | `nq_round2`, already trained |
+| Step 2 | 02-03 to 02-05 | 02-06 | 02-07 (NFP) | `nq_round2` | new training on 02-03 to 02-06, 10 passes |
+
+1. **Stream**: NQ alone, medium model, context 2048, loss of the next message in bits. Lower is better.
+2. **Methods.** Frozen: no update. Naive: the new day only. Replay: the new day and as many old messages, drawn again at each pass in all the old days. Retrained: from random weights, on all the days.
+3. **Control, added on 2026-12-25: old days only.** Same number of steps and same settings as the naive update, but on the old days. Reason: the two start models were still improving a little at their last pass. So an update can win only because it trains longer. **Adaptation = naive against this control**, and not only naive against frozen.
+4. **Settings tried at step 1 only**: learning rate 0.0001 and 0.0003, with 1, 2 or 4 passes on the new day. So 6 tries for naive and 6 for replay, each method chooses its own. Choice on 02-06, every message. If several settings are within 0.005 bit of the best one, the cheapest is kept: fewer passes, then the lower learning rate. The same settings are used at step 2.
+5. **02-07 is read only after this choice**, by a script that cannot change the settings. No model is stopped or chosen on 02-07. The full retraining keeps its last pass.
+6. **Three seeds at step 2** for naive, replay and control. The seed changes the blocks and their order, not the start. The result of a method is the mean of its 3 seeds. Luck = highest minus lowest seed. The 0.014 bit of phase 9 comes from trainings from random weights: it may not be the right size for a small update.
+7. **Measures.** Adaptation: bits on the measure day. Forgetting: bits on the old days after the update, minus before. Cost: minutes of training. The first message of each event is also shown.
+8. **Intervals**: 95%, blocks of 15 min, on the difference of bits per message, 10,000 draws. They describe the luck inside one day, not from one day to another.
+9. **No measure on the price this week.** It was in the first plan, only to test the code. Removed, because it would read the two test days again, and phase 9 says that no other model is tried on the price this week. The code of the probing is already tested.
+
+### Settings fixed now (usual choices made by Claude, not tuned)
+- An update starts from the weights of `best.pt` with a new optimizer. Warm-up of 100 steps (one pass on 02-05 is only about 790 steps), then half a cosine down to 10% at the end of the update. 8 sequences per step, weight decay 0.01, gradients limited to 1, bfloat16, seed 1.
+- Replay draws blocks of 2048 messages and not single messages, because the model needs a real past. It costs two times the naive update.
+- The full retraining has exactly the settings of `pretraining_round2.yaml`.
+
+### Checked before the code
+- The best models of the two rounds are those of the last pass (steps 22,020 and 29,930). So 02-06 did not help to choose `nq_round2`: the reference of step 1 has no advantage from this side.
+
+### Limits known before
+- Step 1: the gain of the chosen setting is a little too good (best of 6, chosen and measured on the same day). Step 2 is the honest measure.
+- 02-07 is a special day (NFP). One day cannot say if a method is better in general.
+- The old days are training days. So forgetting is measured on messages that the model has already learned.
+- Estimated on the Mac: about 9 h at most, with a restart possible after a stop.
+
+### Code of phase 10, before any result
+- `src/continual/` (`update_blocks.py`, `setting_choice.py`, `update_run.py`, `block_validation.py`, `day_measure.py`, `model_names.py`, `experiment.py`), `src/evaluation/continual_report.py`, `scripts/run_continual.py`, `scripts/report_continual.py`, `configs/continual/prototype.yaml`. 6 new tests in `tests/`, 6 in `tests_torch/`.
+- One change in `pretraining_run.py`: the step of training is now a function (`learn_from_blocks`), used by phases 8 and 10. The computation is the same.
+- One save every 1,000 steps, about 4 minutes. 02-07 is opened only after the choice of the settings (tested).
+- **Checks on Linux**: with the same days, the full retraining gives exactly the weights of the code of phase 8. A stopped update gives exactly the weights of one that was not stopped.
+- Whole experiment tested on small pieces of 02-03 to 02-06 (about 80,000 NQ messages per day, 2 minutes of market each). 02-07 was not read. These numbers are not a result, and no setting was changed after them.
+- Separate code (no `src/`), transformer and AdamW written by hand, in float32: same loss (5.8470 bits) and same weights after an update (0.04% of the size of the update).
+- **bfloat16 adds about 0.002 to 0.003 bit to every loss** on these pieces (CPU). It is almost the same for all the models, so it nearly disappears in the differences: 0.0006 bit left at most in the 4 differences checked. A smaller difference between two methods means nothing.
+- The report checks that the losses of phase 8 are found again: `nq_round1` on 02-05 (5.986) and `nq_round2` on 02-06 (5.868).
+- To run on the Mac: `pytest`, then the experiment.
+
+## 2026-12-25: Phase 10 on the prototype week, results
+
+- Run on the Mac: all the trainings and measures in one go. No setting was changed after a result. Report: `reports/phase10_prototype.md`.
+- Settings chosen on 02-06: naive 0.0001 and 2 passes, replay 0.0003 and 4 passes. The control has the settings of naive.
+
+| Bits per message | Step 1, measured on 02-06 | Step 2, measured on 02-07 | Forgetting, step 1 | Forgetting, step 2 | Minutes, step 2 |
+|---|---|---|---|---|---|
+| Frozen | 6.008 | 6.124 | 0 | 0 | 0 |
+| Control, old days only | 6.000 | 6.116 | -0.016 | -0.013 | 6 |
+| Naive | 5.957 | 6.082 | +0.086 | +0.056 | 6 |
+| Replay | 5.902 | 6.066 | +0.002 | +0.005 | 25 |
+| Retrained | 5.868 | 6.037 | -0.033 | -0.026 | 158 |
+
+### What is seen on these two days
+- **The new day helps.** Naive against control: +0.042 [0.026, 0.060] at step 1 and +0.034 [0.027, 0.041] at step 2. Training longer on the old days wins only 0.007 to 0.009 bit.
+- **Naive forgets, replay almost does not.** Naive loses more on the old days than it wins on the next day, at the two steps.
+- **Replay is better than naive on the next day too**: +0.017 [0.015, 0.019] at step 2. It gets 67% of the gain of the full retraining for 16% of its minutes. Step 1 gives 76%, but its setting was chosen on the same day.
+- **The full retraining is the best everywhere**: 0.029 bit better than replay at step 2.
+- **The luck of the seed is very small**: 0.0016 bit at most on the measure day, 0.0011 on the old days.
+- At step 1, naive wins mostly outside 09:30-16:00. From 09:30 to 16:00, against the control: +0.015 [-0.007, 0.035], not proven. At step 2: +0.032 [0.025, 0.040]. (Exploratory, seen after the result.)
+
+### What is not proven
+1. **Replay against naive is not a fair duel.** Replay kept a higher learning rate and has 4 times more steps. At step 1, with the same steps and the same learning rate, replay still wins 0.014 to 0.034 bit in the 4 possible pairs (exploratory). Not checked at step 2.
+2. **Replay has no control with its own settings.** So "replay against control" mixes the new day with a longer training.
+3. **New or recent?** The control reads messages that were already learned, and naive reads messages never seen. So the gain can come from any new day, and not from the most recent one. This is the real question of continual learning, and this week cannot answer it.
+4. The best setting of replay is at the edge of the grid (4 passes, 0.0003). A longer update could be better. No other setting is tried on this week.
+5. Two days, one of them with an NFP. Nothing about the price.
+
+### Checks
+- The losses of phase 8 are found again: 5.986 and 5.868.
+- Separate code (no `src/`): same differences, same intervals (0.001 bit of difference at most, from the random draws).
+- Transformer by hand in float32, with the weights of the Mac, on two complete blocks of 15 min (02-03 and 02-07, 107,394 messages), 5 models: same messages, same order of the models.
+- **Correction on bfloat16.** The Mac gives 0.002 to 0.006 bit more than float32, and up to 0.003 bit stays in the differences between two models. So **a difference below 0.003 bit means nothing**, and not 0.0006 as measured on the small pieces. The conclusions above do not change, but the forgetting of replay at step 1 (0.002) is simply "close to 0".
+
+### Conclusions
+- **The code and the method work.** This was the goal of the week.
+- For the 13 weeks (proposed, to be approved before the code): (a) one control for each method, with its own settings and steps. (b) One more control: an update on an older week that the model has never seen, against the most recent week. It separates "new" from "recent". (c) Replay with more passes in the grid. (d) Measures in float32 if the time allows it.

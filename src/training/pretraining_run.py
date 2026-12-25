@@ -78,6 +78,18 @@ def load_file(path):
     return torch.load(path, map_location="cpu", weights_only=True)
 
 
+def learn_from_blocks(model, optimizer, sessions, blocks, config, learning_rate, device):
+    """One step on a batch of blocks (session, start). Returns the loss of a message, in nats, still on the GPU."""
+    sequences = [cut_sequences(sessions[session].tokens, sessions[session].rows, np.array([start]),
+                               config["context"]) for session, start in blocks]
+    inputs, targets = split_questions(np.concatenate(sequences), config["stream"], device)
+    with use_precision(device, config["precision"]):
+        losses = model(inputs, targets)
+    loss = losses.sum(dim=2).mean()
+    learn_from_loss(model, optimizer, loss, learning_rate, config["largest_gradient"])
+    return loss.detach()
+
+
 class Pretraining:
     """The training of one size of the model."""
 
@@ -134,16 +146,11 @@ class Pretraining:
 
     def _train_step(self, blocks, progress):
         """Learns from one batch. Returns the loss of a message, in nats, still on the GPU."""
-        sequences = [cut_sequences(self.sessions[session].tokens, self.sessions[session].rows,
-                                   np.array([start]), self.config["context"]) for session, start in blocks]
-        inputs, targets = split_questions(np.concatenate(sequences), self.config["stream"], self.device)
-        with use_precision(self.device, self.config["precision"]):
-            losses = self.model(inputs, targets)
-        loss = losses.sum(dim=2).mean()
         learning_rate = find_learning_rate(self.config, self.step, progress)
-        learn_from_loss(self.model, self.optimizer, loss, learning_rate, self.config["largest_gradient"])
+        loss = learn_from_blocks(self.model, self.optimizer, self.sessions, blocks, self.config, learning_rate,
+                                 self.device)
         self.step = self.step + 1
-        return loss.detach()
+        return loss
 
     def _measure(self, training_losses, start_time):
         """Validation, saves, and one line on the screen."""

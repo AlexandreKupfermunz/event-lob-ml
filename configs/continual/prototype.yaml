@@ -1,0 +1,58 @@
+# Phase 10: continual learning on the prototype week, NQ alone. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-25). Do not change them after a result.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/NQH5_ESH5/v1
+checkpoint_dir: data/checkpoints/phase10
+measures_dir: data/measures/phase10
+report_path: reports/phase10_prototype.md
+
+stream: NQ
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+context: 2048
+chained_heads: true
+
+sequences_per_step: 8
+precision: bfloat16
+weight_decay: 0.01
+largest_gradient: 1.0
+last_learning_rate_share: 0.1        # the learning rate ends at this share of its highest value
+steps_between_saves: 1000            # about 4 minutes on the Mac
+
+# Updates: tried at step 1 only. The chosen settings are used at step 2.
+update:
+  learning_rates: [0.0001, 0.0003]
+  passes: [1, 2, 4]
+  warm_up_steps: 100
+  equal_bits: 0.005                  # closer than this to the best one = equal, so the cheapest is kept
+
+# Full retraining from random weights: the settings of pretraining_round2.yaml.
+retraining:
+  size: {name: medium, width: 256, layers: 6, heads: 4}
+  learning_rate: 0.001
+  passes: 10
+  warm_up_steps: 500
+  seed: 1
+
+steps:
+  - name: step1
+    old_days: ["2025-02-03", "2025-02-04"]
+    update_day: "2025-02-05"
+    measure_day: "2025-02-06"
+    start: {name: nq_round1, folder: data/checkpoints/phase8/nq_round1/medium}
+    retrained: {name: nq_round2, folder: data/checkpoints/phase8/nq_round2/medium}    # already trained
+    seeds: [1]
+  - name: step2
+    old_days: ["2025-02-03", "2025-02-04", "2025-02-05"]
+    update_day: "2025-02-06"
+    measure_day: "2025-02-07"
+    start: {name: nq_round2, folder: data/checkpoints/phase8/nq_round2/medium}
+    seeds: [1, 2, 3]
+
+# Used by the report only.
+block_minutes: 15
+draw_count: 10000
+draw_seed: 1
+known_losses:                        # written in the journal in phase 8: the measures must find them again
+  - {model: nq_round1, day: "2025-02-05", bits: 5.986}
+  - {model: nq_round2, day: "2025-02-06", bits: 5.868}

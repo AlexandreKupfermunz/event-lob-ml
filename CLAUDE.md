@@ -387,22 +387,21 @@ event-lob-ml/
 
 ### Phase 8: Self-supervised pre-training
 - Causal decoder transformer, 2 to 10 M parameters.
-- **Context (decision of 2026-12-22): recent past in detail + old past in summary.** The last 2048 messages, one token each, plus about 250 older blocks of 2048 messages, one learned vector each. It sees about 5 min at the open, for about 2300 elements to read. A small model learns the summaries first, then the main model uses them. Sizes to confirm with the real speed on the Mac.
-- Compared on the same test, at each horizon and each part of the day: 2048 messages alone, 8192 messages alone, 2048 messages + 250 summaries. Seeing further does not guarantee a better prediction.
-- Then the sizes, one change at a time, in this fixed order: 2048 + 500 (does a longer past help?), 4096 + 250 (does more detail help?), 4096 + 500 (only if both help). Choice on the validation data, never on the test.
+- **Context**: the last 2048 messages, one token each (done, NQ alone). **Summaries of the older past: not built yet** (decision of 2026-12-24). 40 blocks of each size 16, 32, 64, 128, 256 and 512 messages, one learned vector per block: 240 summaries, about 1 min 15 to 2 min 15 of past at 09:30-16:00. One shape only is tested, on the new weeks, with the success rule of phase 9.
 - Extensions, only later: local attention, model with a memory (Mamba type), removing the orders far from the price. Details in the journal (2026-12-22).
 - One head per field, loss = sum of cross-entropies.
 - Optional: validate the architecture on FI-2010.
 - **Done when**: it beats the trivial baselines (marginal frequency, "same token as the previous one").
 
 ### Phase 9: Probing and fine-tuning
-- Linear probe on frozen embeddings vs the phase 6 baseline.
-- Fine-tuning of head 2 on all horizons, mainly the US open window.
-- **Does ES help to predict NQ?** (rules fixed in the journal, 2026-12-23) A: NQ alone, 2048 NQ messages. B: 2048 merged messages. C: about 3650 merged messages (same NQ past as A). Main comparison: C against A. 3 seeds per version.
-- **Ablations**: joint NQ + ES model against two separate models.
-- **Done when**: honest comparison after costs. A negative result is a result.
+- **Done on the prototype week (2026-12-25), for NQ.** Frozen transformer, NQ + ES (one seed) and fine-tuning do not beat the logistic regression version 3. The pre-training helps at 10 s against random weights. The direction is not predicted. Details in the journal.
+- **Success rule, kept for the next tests**: at least 1 point of skill, interval that excludes 0, positive in each round.
+- No other model is tried on this week: its two test days have been read too many times.
+- **On the 13 weeks**: main test at 10 s, 09:30-16:00, second test at 1 min. Probing, fine-tuning, summaries, then the test of ES (A: 2048 NQ messages, B: 2048 merged, C: 3650 merged, 3 seeds, main comparison C against A).
 
 ### Phase 10: Continual learning (thesis)
+- **First on the prototype week, to test the code and the method only** (plan approved on 2026-12-25). Step 1: trained on Monday and Tuesday, updated on Wednesday, measured on Thursday, used to choose the settings. Step 2: trained on Monday to Wednesday, updated on Thursday, measured on Friday, with the same settings. Main measure: bits per message. Methods: frozen, naive, replay, full retraining, and a control trained longer on the old days only (adaptation = naive against this control). No measure on the price this week. Rules in the journal (2026-12-25).
+- **Done on the prototype week (2026-12-25).** The code and the method work. On two days: naive learns the new day but forgets, replay almost does not forget and gets about two thirds of the gain of the full retraining for 16% of its minutes. Not separated yet: "new" days from "recent" days. A difference below 0.003 bit means nothing (bfloat16). Lessons for the 13 weeks in the journal.
 - Pre-train on months 1 to k, then stream the following months.
 - Metrics: adaptation, forgetting, compute cost.
 - Methods: frozen model, naive fine-tuning, replay buffer, EWC, last layers only (or LoRA), full retraining as reference.
