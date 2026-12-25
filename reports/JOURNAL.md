@@ -1173,3 +1173,29 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 
 ### Known limit
 - The volume before Monday 00:00 UTC (1 or 2 hours of the 23 of the session) is lost for 7 weeks.
+
+## 2026-12-25: Several weeks, step 2, one command per week
+
+### Rules (approved by Alexandre before the code)
+1. One list of weeks: `configs/weeks.yaml`. The code finds the contracts, the sessions and the folders.
+2. One command per week, from the raw files to the tokens, that goes on after a stop.
+3. The training can read sessions of several contracts.
+4. Test: the prototype week built with the new command must give the same files.
+
+### Delivered
+- `scripts/run_week.py`, `src/pipeline/`, `src/calendars/weeks.py`, `configs/weeks.yaml`, `configs/pipeline.yaml`, `tests/test_week_run.py` (7 new tests).
+- The work of the scripts `normalize_databento.py`, `build_book.py` and `merge_streams.py` is now in `src/` (`normalize_run.py`, `book_run.py`, `merge_run.py`). The old scripts and the new command use the same code.
+- 6 stages: normalization and book of each market, merge, tokens. A complete stage is not done again. If its settings, its inputs or its files change, it is done again, with all the next ones.
+- The run stops if a check fails, if a session is missing, or if files of another script would be replaced (`--overwrite` to accept).
+- **A week of the final test is refused.** Nothing in the command line can open it.
+- Training: `tokens_dir: data/tokens/CME/{contracts}/v2` finds the contract of each session. `training_weeks` gives the Sundays instead of the 45 sessions.
+
+### Test on the real data
+- Monday 2025-02-03, both markets, from the raw files (Linux): the 7 Parquet files have the same content, column by column. The tokens and their times are the same files, byte for byte.
+- **The 5 days on the Mac** (`--output-root data/check`): the 50 files (messages, books, queues, merged stream, tokens) are the same as the old ones, byte for byte. The 5 reports too. 15 minutes for the week. 205 tests passed. **Step 2 is done.**
+- Computed from this speed: about 4 h 15 for the 13 other weeks together, about 40 minutes for the largest one.
+
+### Left for later
+- Labels and features are not in the command yet: they need the shape of the day of the training weeks (step 6).
+- The validation of a training is still one single day. How to use the 10 days of the validation weeks is to be decided before the training.
+- The rows of the sessions in memory: about 6 GB for the 9 training weeks (computed: 761 million NQ messages x 8 bytes). To reduce at step 7.

@@ -14,7 +14,7 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.ingestion.databento_client import create_client  # noqa: E402
-from src.ingestion.week_estimate import build_report, estimate_week, week_cost  # noqa: E402
+from src.ingestion.week_estimate import build_report, estimate_week, list_weeks_to_buy, week_cost  # noqa: E402
 
 
 def main():
@@ -26,9 +26,11 @@ def main():
         config = yaml.safe_load(handle)
     with open(PROJECT_ROOT / "configs" / "known_data_problems.yaml", "r", encoding="utf-8") as handle:
         config.update(yaml.safe_load(handle))
+    with open(PROJECT_ROOT / "configs" / "weeks.yaml", "r", encoding="utf-8") as handle:
+        config.update(yaml.safe_load(handle))
     client = create_client(PROJECT_ROOT)
     estimates = []
-    for week_config in config["weeks"]:
+    for week_config in list_weeks_to_buy(config):
         estimate = estimate_week(client, config, week_config)
         estimates.append(estimate)
         print("{}  {:10s}  {}  ${:.2f}".format(week_config["sunday"], week_config["role"],

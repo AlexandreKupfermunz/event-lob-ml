@@ -12,6 +12,7 @@ import pathlib
 
 import numpy as np
 
+from src.calendars.contracts import fill_contracts
 from src.tokenizer.fields import FIELD_COLUMNS, FIELD_NAMES, NONE_ID, SESSION_START
 from src.tokenizer.vocabulary import vocabulary_fingerprint
 
@@ -59,8 +60,11 @@ def write_session(folder, session_name, tokens, times, metadata):
 
 
 def open_session(folder, session_name, vocabulary_path):
-    """Opens the tokens and the times without loading them. Checks that the vocabulary is the right one."""
-    paths = build_paths(folder, session_name)
+    """Opens the tokens and the times without loading them. Checks that the vocabulary is the right one.
+
+    folder: can contain {contracts}, when the sessions have different contracts.
+    """
+    paths = build_paths(fill_contracts(folder, session_name), session_name)
     metadata = json.loads(paths["metadata"].read_text(encoding="utf-8"))
     if metadata["vocabulary_sha256"] != vocabulary_fingerprint(vocabulary_path):
         raise ValueError("These tokens were written with another vocabulary: " + session_name)

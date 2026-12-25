@@ -1,0 +1,20 @@
+# From the raw files of one week to its tokens. Same settings as the files of the prototype week.
+# Paths are relative to the repo root.
+
+venue: CME
+raw_dir: data/raw/databento/GLBX.MDP3
+interim_dir: data/interim/CME
+tokens_dir: data/tokens/CME
+reports_dir: reports/weeks
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+
+normalization:
+  chunk_rows: 1000000         # rows read at once
+  quality: {trade_jump_ticks: 40, silence_seconds: 10}
+book:
+  block_rows: 500000
+  ofi_window_seconds: 10      # for the check of the OFI, not a feature
+  depth: 10                   # visible levels on each side
+merge:
+  block_rows: 500000          # messages per market merged at once

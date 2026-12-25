@@ -1,0 +1,20 @@
+# The only list of the weeks of the project: plan B (journal, 2026-12-22). One week every 7 weeks.
+# Everything else comes from the date: the contracts (src/calendars/contracts.py), the sessions, the folders.
+
+markets: [NQ, ES]             # this order is used in the merged stream and in the folder names
+
+weeks:                        # by their Sunday
+  - {sunday: "2025-02-02", role: training}       # prototype week
+  - {sunday: "2025-03-23", role: training}
+  - {sunday: "2025-05-11", role: training}
+  - {sunday: "2025-07-06", role: training}
+  - {sunday: "2025-08-17", role: training}
+  - {sunday: "2025-10-05", role: training}
+  - {sunday: "2025-11-30", role: training}
+  - {sunday: "2026-01-11", role: training}
+  - {sunday: "2026-03-01", role: training}
+  - {sunday: "2026-04-19", role: validation}
+  - {sunday: "2026-06-07", role: validation}
+  - {sunday: "2026-07-26", role: final test}     # never opened before phase 11
+  - {sunday: "2026-09-13", role: final test}
+  - {sunday: "2026-11-01", role: final test}

@@ -7,11 +7,14 @@ import pytest
 import yaml
 
 from src.calendars.contracts import find_contract, find_expiry, find_week_contract
-from src.ingestion.week_estimate import build_report, build_week_bounds, estimate_week, week_cost
+from src.calendars.weeks import build_week_bounds
+from src.ingestion.week_estimate import build_report, estimate_week, list_weeks_to_buy, week_cost
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = yaml.safe_load((PROJECT_ROOT / "configs/downloads/full_period_weeks.yaml").read_text(encoding="utf-8"))
+CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/weeks.yaml").read_text(encoding="utf-8")))
 CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/known_data_problems.yaml").read_text(encoding="utf-8")))
+WEEKS = list_weeks_to_buy(CONFIG)
 
 
 class FakeMetadata:
@@ -58,7 +61,7 @@ def test_contracts():
 
 def test_contracts_of_the_weeks():
     """The list worked out by hand."""
-    found = [find_week_contract("NQ", datetime.date.fromisoformat(week["sunday"])) for week in CONFIG["weeks"]]
+    found = [find_week_contract("NQ", datetime.date.fromisoformat(week["sunday"])) for week in WEEKS]
     assert found == ["NQM5", "NQM5", "NQU5", "NQU5", "NQZ5", "NQZ5", "NQH6", "NQH6", "NQM6", "NQM6", "NQU6", "NQZ6",
                      "NQZ6"]
 
@@ -66,10 +69,10 @@ def test_contracts_of_the_weeks():
 def test_the_weeks_follow_the_plan():
     """One week every 7 weeks, moved by one week at most (holidays). 8 + 2 + 3 weeks."""
     first = datetime.date(2025, 2, 2)
-    for number, week in enumerate(CONFIG["weeks"]):
+    for number, week in enumerate(WEEKS):
         planned = first + datetime.timedelta(weeks=7 * (number + 1))
         assert (datetime.date.fromisoformat(week["sunday"]) - planned).days in [0, 7]
-    roles = [week["role"] for week in CONFIG["weeks"]]
+    roles = [week["role"] for week in WEEKS]
     assert [roles.count(role) for role in ["training", "validation", "final test"]] == [8, 2, 3]
 
 
@@ -84,7 +87,7 @@ def test_week_bounds():
 def test_estimate_and_report():
     """Sums of the two markets, Sunday apart, degraded day shown, budget with the removal order."""
     client = FakeClient()
-    estimates = [estimate_week(client, CONFIG, week) for week in CONFIG["weeks"]]
+    estimates = [estimate_week(client, CONFIG, week) for week in WEEKS]
     assert week_cost(estimates[0]) == pytest.approx(2 * (2.0 * 5 + 0.01))
     assert estimates[0].sunday_cost == pytest.approx(4.0)
     assert estimates[1].problems == ["2025-05-13 degraded"]

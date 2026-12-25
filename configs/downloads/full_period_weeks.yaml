@@ -4,24 +4,10 @@
 
 dataset: GLBX.MDP3
 stype_in: raw_symbol
-markets: [NQ, ES]
 schemas: [definition, mbo]
 report_path: reports/estimate_full_period.md
 
-weeks:                                       # by their Sunday. The prototype week is already bought
-  - {sunday: "2025-03-23", role: training}
-  - {sunday: "2025-05-11", role: training}
-  - {sunday: "2025-07-06", role: training}
-  - {sunday: "2025-08-17", role: training}
-  - {sunday: "2025-10-05", role: training}
-  - {sunday: "2025-11-30", role: training}
-  - {sunday: "2026-01-11", role: training}
-  - {sunday: "2026-03-01", role: training}
-  - {sunday: "2026-04-19", role: validation}
-  - {sunday: "2026-06-07", role: validation}
-  - {sunday: "2026-07-26", role: final test}
-  - {sunday: "2026-09-13", role: final test}
-  - {sunday: "2026-11-01", role: final test}
+already_bought: ["2025-02-02"]                # the weeks are in configs/weeks.yaml
 
 # If it is too expensive, training weeks are removed in this order (fixed before any price was seen).
 removal_order: ["2025-05-11", "2025-10-05", "2026-01-11"]

@@ -12,6 +12,7 @@ import yaml
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.calendars.weeks import expand_training_weeks  # noqa: E402
 from src.evaluation.pretraining_report import build_report, describe_choice  # noqa: E402
 from src.training.pretraining_results import read_result  # noqa: E402
 from src.training.reference_run import count_references, measure_references  # noqa: E402
@@ -36,7 +37,7 @@ def main():
         print(__doc__)
         sys.exit(1)
     with open(sys.argv[1], "r", encoding="utf-8") as handle:
-        config = yaml.safe_load(handle)
+        config = expand_training_weeks(yaml.safe_load(handle))
     results = {}
     for size in config["sizes"]:
         result = read_result(config, size["name"], PROJECT_ROOT)

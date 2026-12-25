@@ -210,8 +210,11 @@ data/interim/   normalized Parquet, partitioned by venue/symbol/session date
 data/interim/<venue>/<symbol>/{mbo,book_state,queue_position}/<session date>.parquet
 data/interim/CME/NQH5_ESH5/merged/<session date>.parquet   merged NQ + ES stream
 data/tokens/CME/NQH5_ESH5/<version>/<session date>.{tokens.npy,times.npy,json}   tokens (phase 7)
+data/interim/CME/weeks/<Sunday>/<stage>.json   complete stages of a week
 data/vectors/NQH5/<model>/<session date>.{normal,mirror}.{vectors.npy,times.npy,json}   state vectors (phase 9)
 ```
+**One command per week** (2026-12-25): `scripts/run_week.py <Sunday>` goes from the raw files to the tokens, and goes on after a stop. The weeks are only in `configs/weeks.yaml`. The contracts, the sessions and the folders come from the date. The settings are in `configs/pipeline.yaml`. The scripts with one config per market (`build_book.py`...) are only for the prototype week: they read a whole contract folder, which can now contain several weeks. In a training config, `tokens_dir` can contain `{contracts}`, and `training_weeks` (Sundays) replaces the list of sessions.
+
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
 
 ---
@@ -309,6 +312,7 @@ event-lob-ml/
 │   ├── normalization/           raw -> unified schema
 │   ├── book/                    L3 reconstruction, validation, OFI
 │   ├── events/                  aggressor grouping, stream merging
+│   ├── pipeline/                one week, from the raw files to the tokens
 │   ├── calendars/               sessions, macro, rolls, time zones
 │   ├── eda/                     exploratory statistics (phase 4)
 │   ├── features/                classic features (baseline)

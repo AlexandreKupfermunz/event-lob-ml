@@ -11,47 +11,11 @@ import pathlib
 import sys
 import time
 
-import yaml
-
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.normalization import databento_mbo, quality_report, week_start  # noqa: E402
-
-
-def load_yaml(path):
-    """Reads a YAML file."""
-    with open(path, "r", encoding="utf-8") as handle:
-        return yaml.safe_load(handle)
-
-
-def find_expected_tick_size(product):
-    """Reads the tick size of a product in configs/universe.yaml."""
-    universe = load_yaml(PROJECT_ROOT / "configs" / "universe.yaml")
-    for target in universe["targets"]:
-        if target["symbol"] == product:
-            return target["tick_size"]
-    raise ValueError("Product not in configs/universe.yaml: " + product)
-
-
-def read_checked_tick_size(config):
-    """Reads the tick size in the definition file and compares it with our config."""
-    tick_size, instrument_id = databento_mbo.read_definition(PROJECT_ROOT / config["definition_path"])
-    expected = find_expected_tick_size(config["product"])
-    if tick_size != expected:
-        raise ValueError("Tick size: " + str(tick_size) + " in the data, " + str(expected) + " in the config")
-    print("Instrument", instrument_id, "tick size", tick_size)
-    return tick_size
-
-
-def find_week_start(config):
-    """Number of messages to skip at the start of the file. 0 for a week with a good Sunday."""
-    problems = load_yaml(PROJECT_ROOT / "configs" / "known_data_problems.yaml")
-    blocks = databento_mbo.read_mbo_blocks(PROJECT_ROOT / config["mbo_path"], config["chunk_rows"])
-    skipped_rows = week_start.find_first_row(blocks, problems["broken_sunday_snapshots_since"])
-    if skipped_rows > 0:
-        print("Broken Sunday:", "{:,}".format(skipped_rows), "messages before Monday 00:00 UTC are ignored")
-    return skipped_rows
+from src.normalization import quality_report  # noqa: E402
+from src.normalization.normalize_run import load_yaml, normalize_file  # noqa: E402
 
 
 def main():
@@ -69,14 +33,7 @@ def main():
         return
 
     start_time = time.time()
-    tick_size = read_checked_tick_size(config)
-    skipped_rows = find_week_start(config)
-    blocks = databento_mbo.read_mbo_blocks(PROJECT_ROOT / config["mbo_path"], config["chunk_rows"])
-    qualities = databento_mbo.normalize_blocks(
-        week_start.skip_rows(blocks, skipped_rows), output_dir, tick_size, config["venue"], config["symbol"],
-        config["quality"], skipped_rows,
-    )
-
+    qualities, skipped_rows = normalize_file(config, PROJECT_ROOT)
     report = quality_report.build_report(config["symbol"], qualities, config["quality"], skipped_rows)
     report_path = PROJECT_ROOT / config["report_path"]
     report_path.write_text(report, encoding="utf-8")

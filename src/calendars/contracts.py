@@ -7,6 +7,8 @@ Example: the June 2025 contract expires on Friday 06-20. Until Sunday 06-15 we u
 
 import datetime
 
+MARKETS = ["NQ", "ES"]                # order of the merged stream and of the folder names
+CONTRACTS_FIELD = "{contracts}"
 EXPIRY_MONTHS = {3: "H", 6: "M", 9: "U", 12: "Z"}
 FRIDAY = 4
 
@@ -40,3 +42,15 @@ def find_week_contract(market, sunday):
     if find_contract(market, friday) != contract:
         raise ValueError("The contract changes during the week of " + sunday.isoformat())
     return contract
+
+
+def fill_contracts(folder, session_name):
+    """Replaces {contracts} in a folder. Example: 2025-03-24, ".../{contracts}/v2" gives ".../NQM5_ESM5/v2".
+
+    So one config can read sessions of several contracts. A folder without {contracts} does not change.
+    """
+    if CONTRACTS_FIELD not in str(folder):
+        return str(folder)
+    day = datetime.date.fromisoformat(session_name)
+    contracts = "_".join(find_contract(market, day) for market in MARKETS)
+    return str(folder).replace(CONTRACTS_FIELD, contracts)

@@ -3,12 +3,11 @@
 import dataclasses
 import datetime
 
-from src.calendars.cme_sessions import CUT_TIME, NANOSECONDS_PER_SECOND, new_york_to_utc_ns
 from src.calendars.contracts import find_week_contract
+from src.calendars.weeks import build_week_bounds
 from src.eda.report_text import build_table, number_text
 from src.ingestion.databento_download import estimate_request
 
-SUNDAY = 6
 AVAILABLE = "available"
 
 
@@ -28,19 +27,9 @@ class WeekEstimate:
     problems: list             # days that Databento does not call "available"
 
 
-def format_utc(moment):
-    """Text for Databento."""
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def build_week_bounds(sunday):
-    """Sunday 00:00 UTC to Friday 17:30 New York, as UTC texts. The daylight saving time is handled."""
-    if sunday.weekday() != SUNDAY:
-        raise ValueError("A week must start on a Sunday: " + sunday.isoformat())
-    friday = sunday + datetime.timedelta(days=5)
-    end_seconds = new_york_to_utc_ns(friday, CUT_TIME) // NANOSECONDS_PER_SECOND
-    end = datetime.datetime.fromtimestamp(end_seconds, tz=datetime.timezone.utc)
-    return sunday.isoformat() + "T00:00:00Z", format_utc(end)
+def list_weeks_to_buy(config):
+    """The weeks of the plan that are not bought yet."""
+    return [week for week in config["weeks"] if week["sunday"] not in config["already_bought"]]
 
 
 def find_problems(client, dataset, sunday):

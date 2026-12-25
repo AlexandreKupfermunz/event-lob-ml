@@ -11,49 +11,20 @@ It uses no network and costs nothing.
 
 import pathlib
 import sys
-import time
 
 import yaml
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.book import messages, observers, validation_report  # noqa: E402
-from src.book.ofi_check import OfiCheckObserver  # noqa: E402
-from src.book.replay import BookReplay  # noqa: E402
+from src.book import validation_report  # noqa: E402
+from src.book.book_run import run_sessions  # noqa: E402
 
 
 def load_yaml(path):
     """Reads a YAML file."""
     with open(path, "r", encoding="utf-8") as handle:
         return yaml.safe_load(handle)
-
-
-def build_file_observers(config, session_path):
-    """Creates the observers that write the states and the queue positions of one session."""
-    metadata = messages.read_session_metadata(session_path)
-    file_metadata = {}
-    for name, value in metadata.items():
-        file_metadata[name] = str(value)
-    state_path = PROJECT_ROOT / config["state_dir"] / session_path.name
-    queue_path = PROJECT_ROOT / config["queue_dir"] / session_path.name
-    return [
-        observers.BookStateObserver(state_path, config["depth"], file_metadata),
-        observers.QueueObserver(queue_path, file_metadata),
-    ]
-
-
-def run_session(replay, config, session_path, must_write):
-    """Replays one session. Returns its SessionResult."""
-    metadata = messages.read_session_metadata(session_path)
-    ofi_check = OfiCheckObserver(metadata["open_ns"], config["ofi_window_seconds"])
-    session_observers = [ofi_check]
-    if must_write:
-        session_observers.extend(build_file_observers(config, session_path))
-    checks = replay.run_session(session_path, session_observers)
-    for observer in session_observers:
-        observer.finish()
-    return validation_report.SessionResult(metadata, checks, ofi_check.results())
 
 
 def main():
@@ -68,18 +39,8 @@ def main():
         print("No session file in", config["input_dir"], ": run phase 2 first.")
         sys.exit(1)
 
-    replay = BookReplay(config["depth"], config["block_rows"])
-    results = []
-    problem_count = 0
-    for session_path in session_paths:
-        start_time = time.time()
-        result = run_session(replay, config, session_path, must_write)
-        results.append(result)
-        problem_count = problem_count + len(result.problems())
-        seconds = round(time.time() - start_time)
-        print(result.session_date, "{:,}".format(result.checks.counts["events"]), "events,",
-              seconds, "seconds, problems:", result.problems(), flush=True)
-
+    results = run_sessions(config, session_paths, must_write, PROJECT_ROOT)
+    problem_count = sum(len(result.problems()) for result in results)
     report = validation_report.build_report(config["symbol"], results, config["ofi_window_seconds"])
     report_path = PROJECT_ROOT / config["report_path"]
     report_path.write_text(report, encoding="utf-8")
