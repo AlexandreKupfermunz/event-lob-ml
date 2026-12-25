@@ -57,13 +57,21 @@ def fit_profile(squares_by_session, step_seconds, bin_seconds):
 
     Each session is first divided by its own mean, so a nervous day does not weigh more. Then
     the median of the sessions is used, so one exceptional event does not make a habit.
+
+    A week with a broken Sunday has no data in the first hours of Monday. These parts of the day
+    come from the other sessions only. The mean of each session uses the parts that all of them have.
     """
     moves_per_bin = bin_seconds // step_seconds
-    shapes = []
-    for squares in squares_by_session:
-        bin_means = np.nanmean(squares.reshape(-1, moves_per_bin), axis=1)
-        shapes.append(bin_means / np.nanmean(squares))
-    shape = np.maximum(np.median(shapes, axis=0), SMALLEST_SHAPE)
+    sessions = [squares.reshape(-1, moves_per_bin) for squares in squares_by_session]
+    is_known = np.array([np.isfinite(moves).any(axis=1) for moves in sessions])
+    if not is_known.any(axis=0).all():
+        raise ValueError("A part of the day has no data in any training session")
+    is_common = is_known.all(axis=0)
+    shapes = np.full(is_known.shape, np.nan)
+    for number, moves in enumerate(sessions):
+        bin_means = np.nanmean(moves[is_known[number]], axis=1)
+        shapes[number, is_known[number]] = bin_means / np.nanmean(moves[is_common].ravel())
+    shape = np.maximum(np.nanmedian(shapes, axis=0), SMALLEST_SHAPE)
     return DayProfile(shape / np.mean(shape), bin_seconds)
 
 

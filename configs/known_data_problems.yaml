@@ -1,0 +1,6 @@
+# Known problems of the data of Databento. Rules: reports/JOURNAL.md, 2026-12-25.
+
+# The snapshot of Sunday has no F_SNAPSHOT flag and a wrong queue order from this Sunday.
+# The files of these weeks start at the snapshot of Monday 00:00 UTC. Open problem on 2026-12-25:
+# if Databento corrects it, a week that is downloaded again can keep its Sunday.
+broken_sunday_snapshots_since: "2025-12-07"

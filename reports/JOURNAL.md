@@ -1109,3 +1109,67 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 ### Conclusions
 - **The code and the method work.** This was the goal of the week.
 - For the 13 weeks (proposed, to be approved before the code): (a) one control for each method, with its own settings and steps. (b) One more control: an update on an older week that the model has never seen, against the most recent week. It separates "new" from "recent". (c) Replay with more passes in the grid. (d) Measures in float32 if the time allows it.
+
+## 2026-12-25: Price of the 13 weeks, script (nothing is bought)
+
+- `scripts/estimate_weeks.py`, `configs/downloads/full_period_weeks.yaml`, `src/ingestion/week_estimate.py`, `src/calendars/contracts.py`. Only free calls of Databento. This script cannot buy or download. To run on the Mac: the key stays there.
+- `src/calendars/contracts.py` has the roll rule: new contract from the Monday before the third Friday of the expiry month. No week of the plan has a roll in the middle.
+- Each week starts on Sunday 00:00 UTC and ends on Friday 17:30 New York (it was 17:00 for the prototype week), to get the cancels of the last close.
+- The report gives the price per week and per market, the part of the Sunday, the days with a known problem, and the total without the training weeks of the removal order.
+- The Sunday of the prototype week is already on the disk, with its CME snapshot. Nothing to buy for this week.
+- Databento issue tracker, checked again on 2026-12-25: the problem of the Sunday snapshots since 2025-12-07 is still listed as not fixed.
+- `create_client` moved from `scripts/download_databento.py` to `src/ingestion/databento_client.py`. 5 new tests, green on Linux.
+
+### Prices given by Databento (2026-12-25, nothing is bought)
+- Report: `reports/estimate_full_period.md`. **13 weeks: $226.00** (NQ $136.28, ES $89.72), against $172 estimated. The price per message did not change: the weeks of 2026 have more messages (up to 374 million for NQ + ES, against 141 million for the prototype).
+- Training (8 weeks): $111.17. Validation (2): $43.12. Final test (3): $71.72. Credits left, to check on the Billing page: $111.74.
+- With all the weeks: $114.26 to pay after the credits, so above the personal budget of $100, before taxes. With the removal order (without 2025-05-11 and 2025-10-05): $89.63.
+- The Sundays cost $1.05 in total: they are kept.
+- **2026-11-01 is marked "degraded"**: the Databento tracker explains it by a missing Saturday and early Sunday session of channel 335 (FSPI sports indices). NQ and ES are not concerned, and the next Sundays have the same mark. Proposed: keep this week, although the rule says to replace it. To be approved by Alexandre.
+- 2026-07-30 is now "available".
+- Computed for the whole plan: about 190 GB with the derived files, and about 3 h 10 per pass of the medium model on the NQ training weeks (prototype included), so more than 30 h for 10 passes.
+- **Open**: number of weeks, and when to buy. Proposed: training and validation first, once the code of several weeks is ready, final test only before phase 11.
+
+### Decisions (approved by Alexandre, 2026-12-25)
+- The 13 weeks are kept, bought in stages: training and validation once the code of several weeks is ready, final test only before phase 11. The exact price is approved again before each purchase.
+- The week of 2026-11-01 is kept: its problem does not concern NQ or ES.
+- Next step: code for several weeks, starting with the broken Sunday snapshots. Rules approved before the code.
+
+## 2026-12-25: Several weeks, order of work, and step 1 (broken Sundays), rules fixed before the code
+
+### Order (approved by Alexandre)
+1. Broken Sundays. 2. Several weeks and contracts. 3. Download in stages. Then one single week is bought, 2026-01-11 ($14.12, inside the credits): it has a new contract and a broken Sunday. 4. Macro calendar. 5. Vocabulary version 2. 6. Labels and features on several weeks. 7. Large files. Then the rest of the training weeks and the validation weeks.
+- Not now: summaries of the past, test of ES, new controls of the continual learning.
+
+### Broken Sundays
+1. **Weeks concerned**: Sunday 2025-12-07 or later, 7 weeks out of 13. The date is in a config.
+2. **Start**: the book starts at the snapshot of Monday 00:00 UTC. Everything before is ignored by every step.
+3. **Loss**: 1 hour of Sunday evening in winter, 2 hours in summer. Nothing changes from 09:30 to 16:00.
+4. The other weeks keep their Sunday.
+5. **Test**: the Sunday of the prototype week is removed. After Monday 00:00 UTC, the book must be identical to the one we have, order by order.
+
+### `[GAP]` and `[ROLL]` are not used
+- A sequence of the model never crosses two sessions, and the prices are relative. So the model never sees the jump between two contracts or two weeks. The two numbers stay in the vocabulary, not used, and a test protects this rule.
+
+## 2026-12-25: Several weeks, step 1, broken Sundays, results
+
+### Delivered
+- `src/normalization/week_start.py`, `configs/known_data_problems.yaml`, `tests/test_week_start.py`. The cut is made at the normalization, so every later step ignores the Sunday. It depends only on the date of the file: nothing to remember by hand.
+- The program stops if the first message of Monday 00:00 UTC is not a snapshot, if an event is cut in two, or if a Sunday that should be good has no snapshot flag.
+- `event_index` stays the row number of the raw file.
+- **Two later steps had to change**, because they supposed that the data starts at 18:00:
+  - Shape of the day (`fit_profile`): the missing hours come from the other training sessions. Before, one missing hour made the whole shape empty.
+  - Slow features: the age of the session is counted from the first message. Before, a window of 30 min could be computed on 5 min only, without any warning.
+- 10 new tests in `tests/` (5 of them are one test with 5 sizes of blocks), 1 in `tests_torch/` (a sequence never crosses two sessions).
+
+### Test on the real data: the prototype week without its Sunday (Linux, from the raw files)
+- 680,102 rows ignored for NQ and 596,246 for ES. All the checks of the 5 sessions are OK.
+- **Book of Monday: identical.** 20,288,822 (NQ) and 16,408,332 (ES) messages have the same place in the queue, and the 69 columns of the book states are equal: 0 difference.
+- Merged stream: 38,267,072 rows, 0 problem.
+- Features: no wrong value. Some are empty during the first 30 minutes, as at each start of a session.
+- Labels, with the same shape of the day: same barriers and same labels from 30 minutes after the start. The first label is 10 minutes after the start.
+- Tokens: no wrong value. For 9,418 messages out of 38 million, the age or the change of size of an order placed on Sunday has "no value", because we did not see its start. The book fields are empty for the 30 first messages.
+- The files already on the disk do not change: the shape of the day of round 1 is found again exactly.
+
+### Known limit
+- The volume before Monday 00:00 UTC (1 or 2 hours of the 23 of the session) is lost for 7 weeks.

@@ -295,3 +295,27 @@ def test_sum_between_and_ofi_use_both_ends():
     columns["ofi"] = np.array([5, -3, 1])
     market = build_market(np.array([0]), ([0], np.array([True]), np.array([1]), np.array([1])), columns)
     assert ofi_share(market, [np.array([20])], np.array([30]))[0][0] == pytest.approx(-0.5)
+
+
+def drop_start(parts, start_ns):
+    """The same market without what happened before a time, as after a broken Sunday."""
+    message_ts, trades, columns = parts
+    is_kept = columns["ts_recv_ns"] >= start_ns
+    return (message_ts[message_ts >= start_ns], tuple(values[trades[0] >= start_ns] for values in trades),
+            {name: values[is_kept] for name, values in columns.items()})
+
+
+def test_missing_first_hours_never_give_a_short_window():
+    """Without the first 200 s, a window is empty or exactly the same. Never computed on a part of its past."""
+    start_ns = 200 * SECOND
+    complete = compute(random_parts(1), random_parts(2))
+    cut = compute(drop_start(random_parts(1), start_ns), drop_start(random_parts(2), start_ns))
+    ages = (complete["decision_ts_ns"] - start_ns) / SECOND
+    for role in ["own_", "other_"]:
+        for seconds in [10, 30, 60, 300, 900, 1800]:
+            for name in ["move_bp_", "ofi_", "flow_contracts_"]:
+                column = role + name + str(seconds)
+                is_known = np.isfinite(cut[column])
+                assert not is_known[ages < seconds].any()
+                assert is_known[ages > seconds + 5].all()
+                assert np.array_equal(cut[column][is_known], complete[column][is_known])

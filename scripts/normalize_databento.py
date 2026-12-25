@@ -16,7 +16,7 @@ import yaml
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.normalization import databento_mbo, quality_report  # noqa: E402
+from src.normalization import databento_mbo, quality_report, week_start  # noqa: E402
 
 
 def load_yaml(path):
@@ -44,6 +44,16 @@ def read_checked_tick_size(config):
     return tick_size
 
 
+def find_week_start(config):
+    """Number of messages to skip at the start of the file. 0 for a week with a good Sunday."""
+    problems = load_yaml(PROJECT_ROOT / "configs" / "known_data_problems.yaml")
+    blocks = databento_mbo.read_mbo_blocks(PROJECT_ROOT / config["mbo_path"], config["chunk_rows"])
+    skipped_rows = week_start.find_first_row(blocks, problems["broken_sunday_snapshots_since"])
+    if skipped_rows > 0:
+        print("Broken Sunday:", "{:,}".format(skipped_rows), "messages before Monday 00:00 UTC are ignored")
+    return skipped_rows
+
+
 def main():
     """Script entry point."""
     if len(sys.argv) < 2:
@@ -60,12 +70,14 @@ def main():
 
     start_time = time.time()
     tick_size = read_checked_tick_size(config)
+    skipped_rows = find_week_start(config)
     blocks = databento_mbo.read_mbo_blocks(PROJECT_ROOT / config["mbo_path"], config["chunk_rows"])
     qualities = databento_mbo.normalize_blocks(
-        blocks, output_dir, tick_size, config["venue"], config["symbol"], config["quality"],
+        week_start.skip_rows(blocks, skipped_rows), output_dir, tick_size, config["venue"], config["symbol"],
+        config["quality"], skipped_rows,
     )
 
-    report = quality_report.build_report(config["symbol"], qualities, config["quality"])
+    report = quality_report.build_report(config["symbol"], qualities, config["quality"], skipped_rows)
     report_path = PROJECT_ROOT / config["report_path"]
     report_path.write_text(report, encoding="utf-8")
 

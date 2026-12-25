@@ -18,6 +18,7 @@ from src.training.blocks import draw_training_blocks, list_scored_blocks  # noqa
 from src.training.optimizer import find_learning_rate  # noqa: E402
 from src.training.pretraining_results import read_result  # noqa: E402
 from src.training.pretraining_run import Pretraining  # noqa: E402
+from src.training.sequences import cut_sequences  # noqa: E402
 from src.training.stop_rule import StopRule  # noqa: E402
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -185,3 +186,18 @@ def test_the_saves_are_complete(config):
     training.run()
     names = sorted(path.name for path in training.folder.iterdir())
     assert names == [pretraining_run.BEST_FILE, pretraining_run.LAST_FILE]
+
+
+def test_a_sequence_never_crosses_two_sessions(config):
+    """So the jump between two weeks or two contracts is never seen, and [GAP] and [ROLL] are not needed."""
+    training = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    context = config["context"]
+    blocks = draw_training_blocks([len(session.rows) for session in training.sessions], context, 1, 0)
+    for session_number, start in blocks:
+        session = training.sessions[session_number]
+        sequence = cut_sequences(session.tokens, session.rows, np.array([start]), context)[0]
+        rows = session.rows[start:start + context + 1]
+        assert len(rows) == context + 1
+        assert np.array_equal(sequence, session.tokens[rows])
+        # Row 0 is [SESSION_START]: it can only be the first message of a sequence.
+        assert (rows[1:] > 0).all()

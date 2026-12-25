@@ -147,16 +147,17 @@ class SessionWriter:
         self.temporary_path.replace(self.final_path)
 
 
-def normalize_blocks(raw_blocks, output_dir, tick_size, venue, symbol, limits):
+def normalize_blocks(raw_blocks, output_dir, tick_size, venue, symbol, limits, first_index=0):
     """Runs the whole conversion. Returns one SessionQuality per session, in order.
 
     raw_blocks: iterator of NumPy arrays with the Databento MBO fields.
+    first_index: place of the first row in the raw file, when its start is skipped.
     """
     pathlib.Path(output_dir).mkdir(parents=True, exist_ok=True)
     qualities = []
     writer = None
     current_session = None
-    next_index = 0
+    next_index = first_index
 
     for rows in align_blocks(raw_blocks):
         ts_recv_ns = rows["ts_recv"].astype(np.int64)

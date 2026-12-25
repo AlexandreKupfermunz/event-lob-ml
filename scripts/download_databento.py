@@ -11,17 +11,16 @@ Steps:
   4. sha256 + line in data/raw/MANIFEST.csv.
 """
 
-import os
 import pathlib
 import sys
 
 import yaml
-from dotenv import load_dotenv
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.ingestion import databento_download  # noqa: E402
+from src.ingestion.databento_client import create_client  # noqa: E402
 
 RAW_ROOT = PROJECT_ROOT / "data" / "raw"
 MANIFEST_PATH = RAW_ROOT / "MANIFEST.csv"
@@ -31,18 +30,6 @@ def load_config(config_path):
     """Reads the download YAML config."""
     with open(config_path, "r", encoding="utf-8") as handle:
         return yaml.safe_load(handle)
-
-
-def create_client():
-    """Creates the Databento client from the key in .env."""
-    import databento
-
-    load_dotenv(PROJECT_ROOT / ".env")
-    api_key = os.environ.get("DATABENTO_API_KEY", "")
-    if api_key == "":
-        print("Missing key: create a .env file at the repo root with the line DATABENTO_API_KEY=your_key")
-        sys.exit(1)
-    return databento.Historical(api_key)
 
 
 def print_estimates(estimates):
@@ -78,7 +65,7 @@ def main():
 
     config = load_config(sys.argv[1])
     estimate_only = "--estimate-only" in sys.argv
-    client = create_client()
+    client = create_client(PROJECT_ROOT)
 
     estimates = []
     for request in config["requests"]:

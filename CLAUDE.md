@@ -166,7 +166,7 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 - **Prototype: the same week of MBO for NQ and ES**, from Sunday 2025-02-02 18:00 ET to Friday 2025-02-07 17:00 ET (2025-02-02 23:00 UTC to 2025-02-07 22:00 UTC). Both are downloaded and normalized. The files start at 2025-02-02 00:00 UTC to include the weekly CME book snapshot. Contracts **NQH5** and **ESH5** (March 2025), no roll during the week. The week contains the NFP of Friday 02-07 at 8:30 ET and a Sunday open with a large gap (tariff announcements over the weekend). The whole pipeline is validated on it, for both markets.
 - **Prototype extension** (not bought): the rest of February 2025, for NQ and ES (CPI on Wednesday 02-12, holiday on 02-17).
 - **Full period: plan B, chosen on 2026-12-22, not bought yet.** 13 spaced weeks, one every 7 weeks, same dates for NQ and ES (the merged stream needs both). Dates, split and rules in the journal. The pipeline is finished on the prototype week first. Estimated price: $7.43 (NQ) + $5.83 (ES) = $13.26 per week. 12 continuous months would be about $690: out of budget. The total budget ($125 of credits + $100) is about 17 weeks, prototype included. Main option: spaced weeks, for example one per month (about $159 for 12 months). It must contain at least one quarterly roll and several regimes.
-- **"Continuous" means inside a week.** Between two spaced weeks, the model sees a `[GAP]` and the book starts again from a snapshot.
+- **"Continuous" means inside a week.** Between two spaced weeks, the book starts again from a snapshot. The model never sees the gap: a sequence never crosses two sessions.
 - **Final test**: the last 6 months of the full period (only the bought weeks), for both markets, never touched before phase 11.
 
 ### 3.4 Known pitfalls
@@ -191,15 +191,15 @@ BLS (CPI, NFP, times), Federal Reserve (FOMC), CME (sessions, holidays, rolls), 
 - The parent symbol (`NQ.FUT`) includes all months and calendar spreads: much heavier. Request the exact contract (`NQH5`) or the continuous one (`NQ.c.0`) while knowing the roll rule.
 
 **CME in general**
-- Quarterly contracts (H, M, U, Z), so there are **rolls**: special token, no price delta across a roll.
-- Session from Sunday 18:00 ET to Friday 17:00 ET, daily break from 17:00 to 18:00 ET: `[GAP]` / `[SESSION_START]` token.
+- Quarterly contracts (H, M, U, Z), so there are **rolls**. No price delta across a roll: a sequence, a feature or a label never crosses two sessions. Roll rule: `src/calendars/contracts.py`.
+- Session from Sunday 18:00 ET to Friday 17:00 ET, daily break from 17:00 to 18:00 ET. Each session starts with `[SESSION_START]`.
 - The break is not empty. Just after 17:00:00 ET, about 1,000 day orders are cancelled at once. From 17:45 ET (17:00 on Sunday), new orders arrive before the open. **Files are cut at 17:30 ET**: the cancels stay with the old session, the early orders go with the new one.
 - A session is named after its closing day. The weekend belongs to Monday, so the Sunday CME snapshot is at the start of the Monday file.
 - For the next downloads, end the request at 17:30 ET, not 17:00 ET, to get the cancels of the last close.
 - CME docs use Chicago time. Convert everything to UTC.
 - **Merging NQ and ES**: they come on two different CME channels, so their `sequence` numbers cannot be compared. Merge by `ts_recv`, and keep `event_index` order inside each market. Keep one book per market: an event of one market can arrive in the middle of an event of the other.
 - **Who moves first, NQ or ES?** `ts_recv` alone is not enough below a few ms. The delay from CME to Databento is not the same for the two markets (Thursday: more than 2.9 ms for 1% of the NQ messages, 1.4 ms for ES). When the stream changes market, `ts_event` gives the opposite order in 23% of the cases. Any claim about which market moves first must hold with both clocks.
-- **Sunday snapshots since 2025-12-07** (Databento issue tracker, read on 2026-12-22): the `F_SNAPSHOT` flag is missing and the queue order is wrong until the Monday 00:00 UTC snapshot. The prototype week is not concerned. Check the status before buying recent weeks: our snapshot detection would fail.
+- **Sunday snapshots since 2025-12-07** (Databento issue tracker, read on 2026-12-22): the `F_SNAPSHOT` flag is missing and the queue order is wrong until the Monday 00:00 UTC snapshot. The prototype week is not concerned. Handled at the normalization (2026-12-25): from the date in `configs/known_data_problems.yaml`, a week starts at the snapshot of Monday 00:00 UTC, and everything before is ignored.
 
 ### 3.5 Storage
 
@@ -284,7 +284,7 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - Context: spread, best bid size, best ask size, imbalance of levels 1 to 5, mid move, time of day (30 min, New York).
 - **The book of a token is the one AFTER its message** (decision of 2026-12-23): it is known when the message arrives. In the middle of an event, it stays the book before the event. The distances are measured from the best price BEFORE the event.
 - In every field: 0 = `[PAD]`, 1 = no value. The vocabulary is in `configs/tokenizer/vocabulary_<version>.json`.
-- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, not used yet. No `[MACRO_EVENT]` for now: no such event in the training days.
+- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, but they are not used: a sequence never crosses two sessions (decision of 2026-12-25). No `[MACRO_EVENT]` for now: no such event in the training days.
 - Prices are always **relative** (in ticks), never absolute.
 - Predicting the next token = one **classification** per field (cross-entropy).
 

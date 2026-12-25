@@ -115,8 +115,8 @@ def build_hour_lines(qualities, columns):
     return lines
 
 
-def build_report(symbol, qualities, limits):
-    """Builds the full report as text."""
+def build_report(symbol, qualities, limits, skipped_rows=0):
+    """Builds the full report as text. skipped_rows: messages before the first snapshot that is used."""
     if len(qualities) == 0:
         raise ValueError("No session: the raw file is empty")
     columns = [quality.session.session_date.isoformat() for quality in qualities]
@@ -127,6 +127,9 @@ def build_report(symbol, qualities, limits):
     lines.append("A session is named after its closing day. Files are cut at 17:30 ET.")
     lines.append("Large jump: more than " + str(limits["trade_jump_ticks"]) + " ticks. "
                  + "Long silence: more than " + str(limits["silence_seconds"]) + " seconds.")
+    if skipped_rows > 0:
+        lines.append("**The Sunday of this week is broken: {:,} messages before Monday 00:00 UTC are ignored.**"
+                     .format(skipped_rows))
     lines.extend(["", "## Verdict", ""])
     for quality in qualities:
         failed = quality.problems()

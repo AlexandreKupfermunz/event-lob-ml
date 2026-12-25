@@ -149,8 +149,12 @@ def sum_of_squared_seconds(path, times_ns, open_ns, seconds):
 
 
 def slow_features(market, times_ns, open_ns):
-    """The older past, from 10 seconds to 30 minutes. NaN when the session is too young."""
-    elapsed_seconds = (times_ns - open_ns) // NANOSECONDS_PER_SECOND
+    """The older past, from 10 seconds to 30 minutes. NaN when the session is too young.
+
+    After a broken Sunday, the data starts 1 or 2 hours after the open: the age is counted from there.
+    """
+    data_start_ns = max(open_ns, int(market.message_ts_ns[0]))
+    elapsed_seconds = (times_ns - data_start_ns) // NANOSECONDS_PER_SECOND
     # + 1: what arrived exactly at the start belongs to the time before the window.
     starts_by_window = [times_ns - seconds * NANOSECONDS_PER_SECOND + 1 for seconds in SLOW_SECONDS]
     ofi_shares = ofi_share(market, starts_by_window, times_ns)
