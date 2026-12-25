@@ -55,14 +55,22 @@ def build_week_bounds(sunday):
     return sunday.isoformat() + "T00:00:00Z", end.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def expand_training_weeks(config):
-    """A training config can give `training_weeks` (Sundays) instead of the list of all the sessions."""
-    if "training_weeks" not in config:
+def expand_weeks(config, weeks_field, sessions_field):
+    """Replaces a list of Sundays by the list of their sessions. Without this list, nothing changes."""
+    if weeks_field not in config:
         return config
-    if "training" in config:
-        raise ValueError("Give `training` or `training_weeks`, not both")
+    if sessions_field in config:
+        raise ValueError("Give `" + sessions_field + "` or `" + weeks_field + "`, not both")
     expanded = dict(config)
-    expanded["training"] = []
-    for sunday_text in expanded.pop("training_weeks"):
-        expanded["training"] += list_week_sessions(datetime.date.fromisoformat(sunday_text))
+    expanded[sessions_field] = []
+    for sunday_text in expanded.pop(weeks_field):
+        expanded[sessions_field] += list_week_sessions(datetime.date.fromisoformat(sunday_text))
     return expanded
+
+
+def expand_training_weeks(config):
+    """A training config can give weeks (Sundays) instead of the list of all the sessions.
+
+    `training_weeks` gives `training`, and `validation_weeks` gives `validation_days`.
+    """
+    return expand_weeks(expand_weeks(config, "training_weeks", "training"), "validation_weeks", "validation_days")

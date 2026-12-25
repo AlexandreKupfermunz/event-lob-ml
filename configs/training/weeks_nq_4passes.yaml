@@ -1,0 +1,38 @@
+# Pre-training on the 9 training weeks, NQ alone, at most 4 passes. Paths are relative to the repo root.
+# Rules: reports/JOURNAL.md, 2026-12-25 (step 7). The files with 2 and 4 passes differ only by the passes.
+
+vocabulary_path: configs/tokenizer/vocabulary_v2.json
+tokens_dir: data/tokens/CME/{contracts}/v2
+checkpoint_dir: data/checkpoints/weeks/nq_4passes
+report_path: reports/pretraining_weeks_nq.md
+
+stream: NQ
+training_weeks: ["2025-02-02", "2025-03-23", "2025-05-11", "2025-07-06", "2025-08-17", "2025-10-05", "2025-11-30",
+                 "2026-01-11", "2026-03-01"]
+validation_weeks: ["2026-04-19", "2026-06-07"]
+validation_blocks_per_day: 400       # fixed sample, for the controls during the training
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+
+sizes:
+  - {name: medium, width: 256, layers: 6, heads: 4}
+context: 2048
+chained_heads: true
+
+sequences_per_step: 8
+most_passes: 4
+patience_passes: 4                   # no early stop: the two trainings must be complete
+measures_per_pass: 8
+steps_between_saves: 1000            # about 4 minutes
+smallest_gain_bits: 0.005
+precision: bfloat16
+learning_rate: 0.001
+last_learning_rate_share: 0.1        # the learning rate ends at this share of its highest value
+warm_up_steps: 500
+weight_decay: 0.01
+largest_gradient: 1.0
+seed: 1
+
+# Used by scripts/check_memory.py only.
+memory_check: {sequences: 8, context: 256, steps: 600, learning_rate: 0.001, largest_bits: 0.5}
+# Used by the report only.
+passes_choice: {short_passes: 2, long_passes: 4, smallest_gain_bits: 0.05}

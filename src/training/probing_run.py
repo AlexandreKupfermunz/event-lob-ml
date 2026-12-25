@@ -14,7 +14,8 @@ from src.evaluation.probabilities import naive_probabilities
 from src.features.feature_sets import build_matrix, mirror_matrix
 from src.models.decision_inputs import to_classes
 from src.models.logistic import fit_on_rows
-from src.training.baseline_run import RoundResult, choose_model, load_round_rows, read_predictions
+from src.training.baseline_run import (RoundResult, choose_model, load_round_rows, load_training_rows,
+                                       read_predictions, training_interval)
 from src.training.vector_file import MIRROR, NORMAL, read_vectors
 
 NO_VECTOR = "none"
@@ -46,12 +47,12 @@ def move_labels(classes, seconds):
     return np.roll(classes, -seconds)
 
 
-def load_classes(rows, config, moved_seconds):
-    """Classes of one session, moved for the placebo."""
+def load_classes(rows, interval_seconds, moved_seconds):
+    """Classes of one session, moved for the placebo. interval_seconds: time between two of these decisions."""
     classes = to_classes(rows.outcomes["label"])
     if moved_seconds == 0:
         return classes
-    return move_labels(classes, moved_seconds // config["decision_interval_seconds"])
+    return move_labels(classes, moved_seconds // interval_seconds)
 
 
 class ProbingRound:
@@ -63,12 +64,13 @@ class ProbingRound:
         self.horizon_seconds = horizon_seconds
         self.moved_seconds = moved_seconds
         self.root = root
-        self.training = [load_round_rows(config, round_config, name, horizon_seconds, root)
+        self.training = [load_training_rows(config, round_config, name, horizon_seconds, root)
                          for name in round_config["training"]]
         self.validation = load_round_rows(config, round_config, round_config["validation"], horizon_seconds, root)
         self.test = load_round_rows(config, round_config, round_config["test"], horizon_seconds, root)
-        self.training_classes = np.concatenate([load_classes(rows, config, moved_seconds) for rows in self.training])
-        self.validation_classes = load_classes(self.validation, config, moved_seconds)
+        self.training_classes = np.concatenate(
+            [load_classes(rows, training_interval(config), moved_seconds) for rows in self.training])
+        self.validation_classes = load_classes(self.validation, config["decision_interval_seconds"], moved_seconds)
         self.result = RoundResult(self.validation, self.test,
                                   naive_probabilities(self.training_classes, len(self.test.times_ns)),
                                   {}, {}, {}, {}, {})
@@ -81,9 +83,11 @@ class ProbingRound:
 
     def _describe(self, model_config):
         """Everything that defines a fitted model."""
-        return json.dumps({"model": model_config, "round": self.round_config, "penalties": self.config["penalties"],
-                           "barrier_multiple": self.config["barrier_multiple"],
-                           "vectors_dir": self.config["vectors_dir"]}, sort_keys=True)
+        description = {"model": model_config, "round": self.round_config, "penalties": self.config["penalties"],
+                       "barrier_multiple": self.config["barrier_multiple"], "vectors_dir": self.config["vectors_dir"]}
+        if "seconds_between_training_decisions" in self.config:
+            description["seconds_between_training_decisions"] = self.config["seconds_between_training_decisions"]
+        return json.dumps(description, sort_keys=True)
 
     def _fit(self, model_config):
         """Trains one model per penalty, chooses on the validation day, then reads the test day once."""

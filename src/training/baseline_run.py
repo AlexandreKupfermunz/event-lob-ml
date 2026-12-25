@@ -8,13 +8,14 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from src.calendars.contracts import fill_contracts
 from src.eda.day_windows import to_utc_ns
 from src.evaluation.probabilities import mean_log_loss, naive_probabilities
 from src.features.feature_sets import build_matrix
 from src.models.boosting import fit_boosting_models
 from src.models.decision_inputs import to_classes
 from src.models.logistic import fit_logistic_models
-from src.training.decision_rows import load_session_rows
+from src.training.decision_rows import keep_rows, keep_training_decisions, load_session_rows
 
 
 @dataclasses.dataclass
@@ -41,9 +42,23 @@ def load_round_rows(config, round_config, session_name, horizon_seconds, root):
     """Rows of one session, with the labels of this round."""
     file_name = session_name + ".parquet"
     return load_session_rows(
-        root / config["features_dir"] / file_name, root / round_config["labels_dir"] / file_name,
+        root / fill_contracts(config["features_dir"], session_name) / file_name,
+        root / fill_contracts(round_config["labels_dir"], session_name) / file_name,
         horizon_seconds, config["barrier_multiple"],
     )
+
+
+def training_interval(config):
+    """Seconds between two training decisions. Without the setting: all the decisions, as in phases 6 and 9."""
+    return config.get("seconds_between_training_decisions", config["decision_interval_seconds"])
+
+
+def load_training_rows(config, round_config, session_name, horizon_seconds, root):
+    """Rows of one training session. The validation and the test always keep all their decisions."""
+    rows = load_round_rows(config, round_config, session_name, horizon_seconds, root)
+    if training_interval(config) == config["decision_interval_seconds"]:
+        return rows
+    return keep_rows(rows, keep_training_decisions(rows.times_ns, training_interval(config)))
 
 
 def fit_models(config, names, training, validation, horizon_seconds):
@@ -52,7 +67,7 @@ def fit_models(config, names, training, validation, horizon_seconds):
         return fit_logistic_models(names, training[0], training[1], config["penalties"])
     elif config["model"] == "lightgbm":
         return fit_boosting_models(names, training, validation, config["boosting"], horizon_seconds,
-                                   config["decision_interval_seconds"])
+                                   training_interval(config))
     else:
         raise ValueError("Unknown model: " + config["model"])
 
@@ -67,7 +82,7 @@ def choose_model(models, validation_matrix, validation_classes):
 
 def run_round(config, round_config, horizon_seconds, root):
     """Trains every version. The test day is only read by the chosen model."""
-    training = [load_round_rows(config, round_config, name, horizon_seconds, root)
+    training = [load_training_rows(config, round_config, name, horizon_seconds, root)
                 for name in round_config["training"]]
     validation = load_round_rows(config, round_config, round_config["validation"], horizon_seconds, root)
     test = load_round_rows(config, round_config, round_config["test"], horizon_seconds, root)

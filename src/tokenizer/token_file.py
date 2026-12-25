@@ -77,8 +77,12 @@ def open_session(folder, session_name, vocabulary_path):
     return tokens, times
 
 
+def is_market_row(market_ids, vocabulary, market_name):
+    """True for the messages of one market, and for the special tokens."""
+    is_special = market_ids == NONE_ID
+    return is_special | (market_ids == vocabulary.category_id("market", market_name))
+
+
 def find_market_rows(tokens, vocabulary, market_name):
     """Rows of one market, with the special tokens. This is the "NQ alone" stream."""
-    market_ids = tokens[:, FIELD_COLUMNS["market"]]
-    is_special = market_ids == NONE_ID
-    return np.flatnonzero(is_special | (market_ids == vocabulary.category_id("market", market_name)))
+    return np.flatnonzero(is_market_row(tokens[:, FIELD_COLUMNS["market"]], vocabulary, market_name))

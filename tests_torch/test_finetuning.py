@@ -8,11 +8,15 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from src.models.decision_transformer import DecisionTransformer  # noqa: E402
+from src.tokenizer.fields import FIELD_COLUMNS  # noqa: E402
+from src.tokenizer.mirror import mirror_tokens  # noqa: E402
 from src.tokenizer.vocabulary import load_vocabulary  # noqa: E402
 from src.training import finetuning_run  # noqa: E402
 from src.training.decision_day import DecisionDay  # noqa: E402
-from src.training.finetuning_run import FineTuning, class_losses  # noqa: E402
-from src.training.pretraining_run import build_model, load_file, save_file  # noqa: E402
+from src.training.finetuning_run import DayMessages, FineTuning, class_losses  # noqa: E402
+from src.training.pretraining_run import MessageSession, build_model, load_file, save_file  # noqa: E402
+from src.training.stream_fields import list_input_fields  # noqa: E402
+from tests_torch.test_pretraining import write_random_session  # noqa: E402
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 VOCABULARY_PATH = PROJECT_ROOT / "configs" / "tokenizer" / "vocabulary_v1.json"
@@ -160,3 +164,22 @@ def test_a_stopped_run_gives_the_same_model(run_config, monkeypatch):
     second_file = np.load(pathlib.Path(other_config[0]["predictions_dir"]) / "finetuned_round1_10s.npz")
     assert np.array_equal(first_file["test"], second_file["test"])
     assert first_file["test"].shape == (DECISION_COUNT, 3)
+
+
+def test_messages_are_read_in_the_file(tmp_path):
+    """The context of each decision, normal and mirrored, is the one of the complete day in memory."""
+    write_random_session(tmp_path / "tokens", "2025-02-03", 3)
+    settings = dict(SETTINGS, vocabulary_path=str(VOCABULARY_PATH), tokens_dir=str(tmp_path / "tokens"))
+    session = MessageSession(settings, "2025-02-03", PROJECT_ROOT)
+    rows = session.rows.read_all()
+    tokens = np.asarray(session.tokens)[rows]
+    times = np.asarray(session.times)[rows]
+    decisions = times[[7, 20, 20, len(rows) - 1]] + 1
+    messages = DayMessages(settings, "2025-02-03", decisions, True, PROJECT_ROOT)
+    columns = [FIELD_COLUMNS[name] for name in list_input_fields("NQ")]
+    for is_mirrored, expected in [(0, tokens), (1, mirror_tokens(tokens, VOCABULARY))]:
+        found = messages.read(np.arange(4), is_mirrored)
+        for place, last in enumerate([7, 20, 20, len(rows) - 1]):
+            assert np.array_equal(found[place], expected[last - 7:last + 1][:, columns])
+    with pytest.raises(ValueError):
+        DayMessages(settings, "2025-02-03", decisions, False, PROJECT_ROOT).read(np.arange(4), 1)

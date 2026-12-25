@@ -26,10 +26,15 @@ def count_groups(upper_bounds, values):
 
 
 def merge_small_groups(upper_bounds, counts, min_count):
-    """Merges the smallest group with its smaller neighbour, until every group is large enough."""
+    """Merges the smallest group with its smaller neighbour, until every group is large enough.
+
+    counts: array [group], or [week, group]. The size of a group is the one of its best week,
+    so a group that is common in one week only is kept.
+    """
     bounds = list(upper_bounds)
-    sizes = [int(count) for count in counts]
-    while len(sizes) > 1 and min(sizes) < min_count:
+    counts = np.atleast_2d(np.array(counts))
+    while counts.shape[1] > 1 and counts.max(axis=0).min() < min_count:
+        sizes = counts.max(axis=0).tolist()
         place = sizes.index(min(sizes))
         if place == 0:
             neighbour = 1
@@ -40,8 +45,8 @@ def merge_small_groups(upper_bounds, counts, min_count):
         else:
             neighbour = place + 1
         left = min(place, neighbour)
-        sizes[left] = sizes[left] + sizes[left + 1]
-        del sizes[left + 1]
+        counts[:, left] = counts[:, left] + counts[:, left + 1]
+        counts = np.delete(counts, left + 1, axis=1)
         del bounds[left]
     return bounds
 
@@ -51,8 +56,5 @@ def merge_mirrored_groups(bounds, signed_counts, min_count):
 
     The two sides are added, so a group needs twice the minimum. The centre is counted twice.
     """
-    centre = len(bounds)
-    counts = []
-    for place in range(len(bounds) + 1):
-        counts.append(signed_counts[centre + place] + signed_counts[centre - place])
-    return merge_small_groups(bounds, counts, 2 * min_count)
+    signed_counts = np.atleast_2d(np.array(signed_counts))
+    return merge_small_groups(bounds, (signed_counts + signed_counts[:, ::-1])[:, len(bounds):], 2 * min_count)

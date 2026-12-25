@@ -6,6 +6,7 @@ not at 1 min: it is not used for the training, but it is predicted at 10 s, as i
 
 import numpy as np
 
+from src.calendars.contracts import fill_contracts
 from src.features.feature_sets import build_matrix
 from src.models.decision_inputs import Scaler, prepare_for_a_line, to_classes
 from src.training.decision_rows import load_session_rows
@@ -23,10 +24,10 @@ class DecisionDay:
         self.times = {}
         self.classes = {}
         self.features = {}
+        features_path = root / fill_contracts(config["features_dir"], session_name) / file_name
+        labels_path = root / fill_contracts(round_config["labels_dir"], session_name) / file_name
         for horizon in self.horizons:
-            rows = load_session_rows(root / config["features_dir"] / file_name,
-                                     root / round_config["labels_dir"] / file_name, horizon,
-                                     config["barrier_multiple"])
+            rows = load_session_rows(features_path, labels_path, horizon, config["barrier_multiple"])
             names, matrix = build_matrix(rows.features, BASE_VERSION)
             self.times[horizon] = rows.times_ns
             self.classes[horizon] = to_classes(rows.outcomes["label"])

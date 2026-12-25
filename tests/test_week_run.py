@@ -3,10 +3,12 @@
 import pathlib
 
 import numpy as np
+import pyarrow.parquet as pq
 import pytest
 import yaml
 
 from src.calendars.contracts import fill_contracts
+from src.calendars.macro_calendar import UncheckedWeek
 from src.calendars.weeks import expand_training_weeks, find_week
 from src.normalization import databento_mbo
 from src.pipeline import week_run
@@ -16,6 +18,8 @@ from tests.test_databento_mbo import LAST, SNAPSHOT, make_rows
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEEKS = yaml.safe_load((PROJECT_ROOT / "configs/weeks.yaml").read_text(encoding="utf-8"))
+MESSAGES_PER_SESSION = 84
+CALENDAR = "configs/calendars/macro_releases.yaml"
 VOCABULARY = "configs/tokenizer/vocabulary_v1.json"
 
 
@@ -28,8 +32,18 @@ def make_snapshot(start, sequence):
     ], start=start)
 
 
+def make_trade(order_id, sequence):
+    """An ask inside the spread, then a buy that takes it."""
+    return [
+        (b"A", b"A", order_id, 100.25, 1, LAST, sequence),
+        (b"T", b"B", order_id + 1, 100.25, 1, 0, sequence + 1),
+        (b"F", b"A", order_id, 100.25, 1, 0, sequence + 1),
+        (b"C", b"A", order_id, 100.25, 1, LAST, sequence + 1),
+    ]
+
+
 def make_raw_week(week):
-    """A good Sunday snapshot, then in each session 40 orders that are added, then cancelled."""
+    """A good Sunday snapshot, then in each session 40 orders that are added, then cancelled, and 1 trade."""
     blocks = [make_snapshot(week.name + "T13:00:00+00:00", 1)]
     sequence = 2
     for session_name in week.session_names:
@@ -39,6 +53,8 @@ def make_raw_week(week):
             messages.append((b"A", b"B", order_id, 99.75, 1, LAST, sequence))
             messages.append((b"C", b"B", order_id, 99.75, 1, LAST, sequence + 1))
             sequence = sequence + 2
+        messages += make_trade(1000 + sequence, sequence)
+        sequence = sequence + 2
         blocks.append(make_rows(messages, start=session_name + "T15:00:00+00:00"))
     return np.concatenate(blocks)
 
@@ -46,10 +62,11 @@ def make_raw_week(week):
 @pytest.fixture
 def small_week(tmp_path, monkeypatch):
     """A repo in a temporary folder, with the raw files of the week of 2025-03-23."""
-    for name in ["configs/universe.yaml", "configs/known_data_problems.yaml", VOCABULARY]:
+    for name in ["configs/universe.yaml", "configs/known_data_problems.yaml", CALENDAR, VOCABULARY]:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text((PROJECT_ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
     config = yaml.safe_load((PROJECT_ROOT / "configs/pipeline.yaml").read_text(encoding="utf-8"))
+    config["features"]["largest_missing_share"] = 1.0       # 84 messages per day are not enough for the features
     week = find_week(WEEKS, "2025-03-23")
     for contract in week.contracts.values():
         for schema in ["mbo", "definition"]:
@@ -74,6 +91,8 @@ def test_the_week_and_its_contracts():
     assert fill_contracts("tokens/{contracts}/v2", "2025-03-24") == "tokens/NQM5_ESM5/v2"
     assert fill_contracts("tokens/{contracts}/v2", "2025-02-07") == "tokens/NQH5_ESH5/v2"
     assert fill_contracts("tokens/NQH5_ESH5/v1", "2025-03-24") == "tokens/NQH5_ESH5/v1"
+    assert fill_contracts("{NQ}/features", "2026-01-12") == "NQH6/features"
+    assert fill_contracts("{ES}/labels_v2", "2025-03-24") == "ESM5/labels_v2"
     with pytest.raises(ValueError):
         find_week(WEEKS, "2025-03-30")
 
@@ -91,11 +110,11 @@ def test_a_whole_week_then_nothing_twice(small_week, capsys):
     """All the files are there, the tokens are found by their date, and a second run does nothing."""
     config, week, root = small_week
     WeekRun(config, week, root).run()
-    stages = ["normalize_NQM5", "normalize_ESM5", "book_NQM5", "book_ESM5", "merge", "tokens_v1"]
+    stages = ["normalize_NQM5", "normalize_ESM5", "book_NQM5", "book_ESM5", "merge", "tokens_v1", "features_NQM5"]
     assert list_starts(capsys) == stages
     for session_name in week.session_names:
         tokens, _ = open_session(root / "data/tokens/CME/{contracts}/v1", session_name, root / VOCABULARY)
-        assert len(tokens) == 1 + 2 * 80
+        assert len(tokens) == 1 + 2 * MESSAGES_PER_SESSION
     assert list(root.rglob("*.partial")) == []
     WeekRun(config, week, root).run()
     assert list_starts(capsys) == []
@@ -127,7 +146,7 @@ def test_a_stopped_run_goes_on(small_week, capsys, monkeypatch):
     capsys.readouterr()
     monkeypatch.setattr(week_run, "run_sessions", normal_run)
     WeekRun(config, week, root).run()
-    assert list_starts(capsys) == ["book_ESM5", "merge", "tokens_v1"]
+    assert list_starts(capsys) == ["book_ESM5", "merge", "tokens_v1", "features_NQM5"]
 
 
 def test_files_of_another_script_are_not_replaced(small_week):
@@ -147,7 +166,7 @@ def test_a_failed_check_stops_the_week(small_week, monkeypatch, capsys):
     """A missing session: the report is written, and no book is built."""
     config, week, root = small_week
     rows = make_raw_week(week)
-    monkeypatch.setattr(databento_mbo, "read_mbo_blocks", lambda path, chunk_rows: iter([rows[:-80]]))
+    monkeypatch.setattr(databento_mbo, "read_mbo_blocks", lambda path, chunk_rows: iter([rows[:-MESSAGES_PER_SESSION]]))
     with pytest.raises(FailedCheck, match="sessions found"):
         WeekRun(config, week, root).run()
     assert (root / "reports/weeks/2025-03-23/quality_NQM5.md").exists()
@@ -159,3 +178,50 @@ def test_the_final_test_stays_closed(small_week):
     config, _, root = small_week
     with pytest.raises(ValueError, match="final test"):
         WeekRun(config, find_week(WEEKS, "2026-07-26"), root)
+
+
+def test_the_features_of_the_week(small_week, capsys):
+    """One file per day for the target. A correction of the calendar makes the features again, and only them."""
+    config, week, root = small_week
+    WeekRun(config, week, root).run()
+    table = pq.read_table(root / "data/interim/CME/NQM5/features/2025-03-25.parquet")
+    assert table.num_rows == 23 * 3600
+    assert set(table["minutes_to_release"].to_pylist()) == {60.0}
+    assert not (root / "data/interim/CME/ESM5/features").exists()
+    assert (root / "reports/weeks/2025-03-23/features_NQM5.md").exists()
+
+    text = (root / CALENDAR).read_text(encoding="utf-8")
+    new_release = '  - {date: "2025-03-25", time: "08:30", type: "CPI", source: "https://www.bls.gov/test"}\n'
+    (root / CALENDAR).write_text(text + new_release, encoding="utf-8")
+    capsys.readouterr()
+    WeekRun(config, week, root).run()
+    assert list_starts(capsys) == ["features_NQM5"]
+    table = pq.read_table(root / "data/interim/CME/NQM5/features/2025-03-25.parquet")
+    assert min(table["minutes_to_release"].to_pylist()) == pytest.approx(1 / 60)
+
+
+def test_empty_features_stop_the_week(small_week):
+    config, week, root = small_week
+    config["features"]["largest_missing_share"] = 0.01
+    with pytest.raises(FailedCheck, match="too many empty values in own_"):
+        WeekRun(config, week, root).run()
+
+
+def test_a_week_that_is_not_checked_does_not_start(small_week, capsys):
+    """The calendar is read before any work."""
+    config, week, root = small_week
+    lines = (root / CALENDAR).read_text(encoding="utf-8").splitlines(keepends=True)
+    (root / CALENDAR).write_text("".join(line for line in lines if "2025-03-23" not in line), encoding="utf-8")
+    with pytest.raises(UncheckedWeek):
+        WeekRun(config, week, root).run()
+    assert list_starts(capsys) == []
+
+
+def test_the_tokens_can_wait(small_week, capsys):
+    """Without tokens first. The next normal run writes only them."""
+    config, week, root = small_week
+    WeekRun(config, week, root, with_tokens=False).run()
+    assert "tokens_v1" not in list_starts(capsys)
+    assert not (root / "data/tokens").exists()
+    WeekRun(config, week, root).run()
+    assert list_starts(capsys) == ["tokens_v1"]

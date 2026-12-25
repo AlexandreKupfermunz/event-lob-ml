@@ -7,7 +7,7 @@ from src.evaluation.baseline_report import build_trade_lines
 from src.evaluation.probabilities import naive_probabilities
 from src.evaluation.probing_report import build_comparison_lines, build_losses, build_skill_lines
 from src.models.decision_inputs import to_classes
-from src.training.baseline_run import RoundResult, load_round_rows, read_predictions
+from src.training.baseline_run import RoundResult, load_round_rows, load_training_rows, read_predictions
 
 
 def read_saved(path, test_times):
@@ -37,7 +37,7 @@ def list_finished_models(config, root):
 
 def load_round_result(config, round_config, horizon, models, root):
     """Labels, naive model, models of phase 6 and models of phase 9, for one round and one horizon."""
-    training = [load_round_rows(config, round_config, name, horizon, root) for name in round_config["training"]]
+    training = [load_training_rows(config, round_config, name, horizon, root) for name in round_config["training"]]
     validation = load_round_rows(config, round_config, round_config["validation"], horizon, root)
     test = load_round_rows(config, round_config, round_config["test"], horizon, root)
     training_classes = np.concatenate([to_classes(rows.outcomes["label"]) for rows in training])

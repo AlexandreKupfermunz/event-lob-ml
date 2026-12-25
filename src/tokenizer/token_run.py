@@ -30,14 +30,19 @@ def load_session(config, session_name, root):
     return SessionData(merged_path, state_paths, symbols, merged_names, session.open_ns)
 
 
+def count_session(builder, config, session_name, root):
+    """Adds one training session to the counts of a vocabulary."""
+    session = load_session(config, session_name, root)
+    builder.add_messages(session.market)
+    for field, values in iterate_fields(session):
+        builder.add_field(field, values, session.market)
+
+
 def fit_vocabulary(config, root):
     """Reads the training sessions only."""
     builder = VocabularyBuilder(config)
     for session_name in config["training_sessions"]:
-        session = load_session(config, session_name, root)
-        builder.add_messages(session.market)
-        for field, values in iterate_fields(session):
-            builder.add_field(field, values, session.market)
+        count_session(builder, config, session_name, root)
     return builder.build()
 
 

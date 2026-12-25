@@ -78,7 +78,7 @@ class CalibrationStats:
 
     def ratio(self, key):
         """Ratio of one group."""
-        total, count = self.sums[key]
+        total, count = self.sums.get(key, (0.0, 0))
         if count == 0:
             return np.nan
         return np.sqrt(total / count)

@@ -1,0 +1,90 @@
+# Features of NQ, week of 2026-01-11
+
+Written by `scripts/run_week.py`. Do not edit by hand. No label is used here.
+
+Sessions: 2026-01-12, 2026-01-13, 2026-01-14, 2026-01-15, 2026-01-16, 09:30-16:00 in New York.
+The names are explained in `reports/phase6_features.md`.
+
+| Feature | Missing | 5% | Median | 95% |
+|---|---:|---:|---:|---:|
+| minutes_since_open | 0.0% | 949.50 | 1,124.99 | 1,300.48 |
+| minutes_to_release | 0.0% | 60.00 | 60.00 | 60.00 |
+| minutes_since_release | 0.0% | 60.00 | 60.00 | 60.00 |
+| spread_ticks | 0.0% | 1.00 | 2.00 | 3.00 |
+| own_size_imbalance_1 | 0.0% | -0.60 | 0.00 | 0.60 |
+| own_size_imbalance_5 | 0.0% | -0.20 | -0.02 | 0.16 |
+| own_order_imbalance_5 | 0.0% | -0.18 | -0.02 | 0.15 |
+| own_gap_imbalance | 0.0% | 0.00 | 0.00 | 0.00 |
+| own_depth_orders | 0.0% | 3.64 | 4.08 | 4.49 |
+| own_fast_ofi | 0.0% | -0.10 | 0.00 | 0.11 |
+| own_fast_flow_contracts | 0.0% | -0.50 | 0.00 | 0.49 |
+| own_fast_flow_orders | 0.0% | -0.41 | 0.00 | 0.40 |
+| own_fast_flow_sweeps | 0.0% | -0.29 | 0.00 | 0.29 |
+| own_fast_net_added | 0.0% | -0.08 | -0.00 | 0.08 |
+| own_fast_volume | 0.0% | 3.14 | 3.89 | 4.64 |
+| own_fast_duration | 0.0% | 0.32 | 1.42 | 2.31 |
+| own_fast_move_bp | 0.0% | -1.13 | 0.00 | 1.15 |
+| own_fast_range_bp | 0.0% | 0.53 | 1.01 | 1.90 |
+| own_move_bp_10 | 0.0% | -2.43 | 0.00 | 2.36 |
+| own_ofi_10 | 0.0% | -0.07 | 0.00 | 0.07 |
+| own_flow_contracts_10 | 0.0% | -0.39 | 0.00 | 0.38 |
+| own_move_bp_30 | 0.0% | -4.22 | 0.00 | 3.97 |
+| own_ofi_30 | 0.0% | -0.04 | 0.00 | 0.04 |
+| own_flow_contracts_30 | 0.0% | -0.27 | 0.00 | 0.26 |
+| own_move_bp_60 | 0.0% | -6.03 | 0.05 | 5.45 |
+| own_ofi_60 | 0.0% | -0.02 | 0.00 | 0.03 |
+| own_flow_contracts_60 | 0.0% | -0.21 | -0.00 | 0.20 |
+| own_move_bp_300 | 0.0% | -14.82 | -0.05 | 12.22 |
+| own_ofi_300 | 0.0% | -0.01 | 0.00 | 0.01 |
+| own_flow_contracts_300 | 0.0% | -0.11 | -0.00 | 0.10 |
+| own_move_bp_900 | 0.0% | -26.50 | -0.72 | 21.72 |
+| own_ofi_900 | 0.0% | -0.01 | 0.00 | 0.01 |
+| own_flow_contracts_900 | 0.0% | -0.06 | -0.00 | 0.06 |
+| own_move_bp_1800 | 0.0% | -40.96 | -0.73 | 26.95 |
+| own_ofi_1800 | 0.0% | -0.00 | 0.00 | 0.01 |
+| own_flow_contracts_1800 | 0.0% | -0.05 | -0.00 | 0.04 |
+| own_volatility_ratio_60 | 0.0% | 0.64 | 0.92 | 1.47 |
+| own_volatility_ratio_300 | 0.0% | 0.74 | 0.95 | 1.36 |
+| own_volatility_ratio_900 | 0.0% | 0.83 | 0.98 | 1.24 |
+| own_activity_ratio_60 | 0.0% | 0.68 | 0.93 | 1.74 |
+| own_activity_ratio_300 | 0.0% | 0.76 | 0.95 | 1.54 |
+| own_place_in_range | 0.0% | -0.90 | -0.04 | 0.92 |
+| other_spread_ticks | 0.0% | 1.00 | 1.00 | 1.00 |
+| other_size_imbalance_1 | 0.0% | -0.70 | -0.02 | 0.69 |
+| other_size_imbalance_5 | 0.0% | -0.19 | -0.02 | 0.15 |
+| other_order_imbalance_5 | 0.0% | -0.17 | -0.02 | 0.14 |
+| other_gap_imbalance | 0.0% | 0.00 | 0.00 | 0.00 |
+| other_depth_orders | 0.0% | 5.58 | 6.03 | 6.37 |
+| other_fast_ofi | 0.0% | -0.19 | 0.00 | 0.19 |
+| other_fast_flow_contracts | 0.0% | -0.51 | 0.00 | 0.52 |
+| other_fast_flow_orders | 0.0% | -0.43 | 0.00 | 0.45 |
+| other_fast_flow_sweeps | 0.0% | -0.02 | 0.00 | 0.02 |
+| other_fast_net_added | 0.0% | -0.18 | -0.00 | 0.18 |
+| other_fast_volume | 0.0% | 3.87 | 4.76 | 5.59 |
+| other_fast_messages | 0.0% | 6.81 | 7.21 | 7.56 |
+| other_fast_move_bp | 0.0% | -0.72 | 0.00 | 0.72 |
+| other_fast_range_bp | 0.0% | 0.36 | 0.71 | 1.43 |
+| other_move_bp_10 | 0.0% | -1.78 | 0.00 | 1.62 |
+| other_ofi_10 | 0.0% | -0.13 | 0.00 | 0.14 |
+| other_flow_contracts_10 | 0.0% | -0.38 | 0.00 | 0.39 |
+| other_move_bp_30 | 0.0% | -2.86 | 0.00 | 2.86 |
+| other_ofi_30 | 0.0% | -0.08 | 0.00 | 0.08 |
+| other_flow_contracts_30 | 0.0% | -0.25 | 0.00 | 0.25 |
+| other_move_bp_60 | 0.0% | -3.95 | 0.00 | 3.93 |
+| other_ofi_60 | 0.0% | -0.06 | 0.00 | 0.06 |
+| other_flow_contracts_60 | 0.0% | -0.19 | 0.00 | 0.19 |
+| other_move_bp_300 | 0.0% | -9.67 | 0.00 | 8.92 |
+| other_ofi_300 | 0.0% | -0.02 | 0.00 | 0.03 |
+| other_flow_contracts_300 | 0.0% | -0.11 | 0.00 | 0.11 |
+| other_move_bp_900 | 0.0% | -16.90 | 0.00 | 15.83 |
+| other_ofi_900 | 0.0% | -0.01 | 0.00 | 0.02 |
+| other_flow_contracts_900 | 0.0% | -0.07 | 0.00 | 0.07 |
+| other_move_bp_1800 | 0.0% | -24.19 | 0.36 | 19.05 |
+| other_ofi_1800 | 0.0% | -0.01 | 0.00 | 0.01 |
+| other_flow_contracts_1800 | 0.0% | -0.05 | 0.00 | 0.05 |
+| other_volatility_ratio_60 | 0.0% | 0.66 | 0.94 | 1.44 |
+| other_volatility_ratio_300 | 0.0% | 0.76 | 0.96 | 1.39 |
+| other_volatility_ratio_900 | 0.0% | 0.85 | 0.98 | 1.22 |
+| other_activity_ratio_60 | 0.0% | 0.65 | 0.93 | 1.86 |
+| other_activity_ratio_300 | 0.0% | 0.74 | 0.95 | 1.73 |
+| other_place_in_range | 0.0% | -0.90 | 0.04 | 0.91 |

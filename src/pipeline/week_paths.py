@@ -8,6 +8,7 @@ from src.calendars.weeks import Week
 MBO = "mbo"
 STATES = "book_state"
 QUEUE = "queue_position"
+FEATURES = "features"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,6 +45,12 @@ class WeekPaths:
     def tokens_folder(self, version):
         """Folder of the tokens."""
         return self.config["tokens_dir"] + "/" + self.contracts_name + "/" + version
+
+    def token_markets(self):
+        """The markets, as the tokenizer wants them."""
+        return [{"name": market, "symbol": contract, "merged_name": market.lower(),
+                 "state_dir": self.market_folder(contract, STATES)}
+                for market, contract in self.week.contracts.items()]
 
     def marker_folder(self):
         """Folder of the stage markers of the week."""

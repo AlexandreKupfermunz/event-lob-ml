@@ -19,6 +19,7 @@ from src.training.decision_day import DecisionDay, draw_examples, fit_scalers, s
 from src.training.device import use_precision
 from src.training.optimizer import build_optimizer, find_learning_rate
 from src.training.pretraining_run import MessageSession, build_model, load_file, save_file
+from src.training.sequences import cut_sequences
 from src.training.state_vectors import find_last_messages
 from src.training.stop_rule import StopRule
 from src.training.stream_fields import list_input_fields
@@ -34,24 +35,27 @@ FREE_SETTINGS = ["models", "rounds", "report"]
 
 
 class DayMessages:
-    """Messages of one session in memory, and the last one before each decision."""
+    """The last messages before each decision of a session. They are read in the file when they are needed."""
 
     def __init__(self, settings, session_name, decision_times, with_mirror, root):
-        session = MessageSession(settings, session_name, root)
-        columns = [FIELD_COLUMNS[name] for name in list_input_fields(settings["stream"])]
-        tokens = np.asarray(session.tokens)[session.rows]
-        times = np.asarray(session.times)[session.rows]
+        self.session = MessageSession(settings, session_name, root)
+        self.columns = [FIELD_COLUMNS[name] for name in list_input_fields(settings["stream"])]
+        times = np.asarray(self.session.times)[self.session.rows.read_all()]
         self.last_messages = find_last_messages(times, decision_times, settings["context"])
-        # Place 0: the real messages. Place 1: up and down exchanged.
-        self.versions = [tokens[:, columns]]
-        if with_mirror:
-            self.versions.append(mirror_tokens(tokens, session.vocabulary)[:, columns])
-        self.past = np.arange(-settings["context"] + 1, 1)
+        self.with_mirror = with_mirror
+        self.context_length = settings["context"]
 
     def read(self, decisions, is_mirrored):
-        """[decision, message, field]."""
-        rows = self.last_messages[decisions][:, np.newaxis] + self.past
-        return self.versions[is_mirrored][rows]
+        """[decision, message, field]. is_mirrored = 1: up and down exchanged."""
+        if is_mirrored == 1 and not self.with_mirror:
+            raise ValueError("Only the training days are mirrored")
+        starts = self.last_messages[decisions] - self.context_length + 1
+        # cut_sequences gives one message more than the context, for the next-message question.
+        sequences = cut_sequences(self.session.tokens, self.session.rows, starts, self.context_length - 1)
+        if is_mirrored == 1:
+            shape = sequences.shape
+            sequences = mirror_tokens(sequences.reshape(-1, shape[2]), self.session.vocabulary).reshape(shape)
+        return sequences[:, :, self.columns]
 
 
 def class_losses(probabilities, classes):

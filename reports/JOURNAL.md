@@ -1288,5 +1288,180 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 ### Problem found: no FOMC before the final test
 - Training: 2 NFP and 2 CPI. Validation: 1 CPI. Final test: 2 FOMC and 1 NFP. The model will never learn from an FOMC, and we cannot see on the validation weeks how it behaves at 14:00 on such a day.
 - The weeks are not changed: they were chosen by a rule, and moving them now would be a choice made after looking.
-- **Proposed, to be approved before phase 11**: the main result keeps all the days, and the FOMC days are also shown apart. 4 releases in training are also too few to learn a separate behaviour for each type.
+- **Decision (approved by Alexandre, 2026-12-25)**: the 14 weeks are kept. The main result keeps all the days, and the FOMC days are also shown apart. 4 releases in training are also too few to learn a separate behaviour for each type.
 - For step 5: `[MACRO_EVENT]` must be decided again. The reason written before ("no such event in the training days") is not true any more with the 9 training weeks.
+
+## 2026-12-25: Several weeks, step 5, vocabulary version 2, rules fixed before the code
+
+### Seen with the tokens v1 (February 2025 against January 2026, no choice made on the price)
+- The groups of v1 hold well. Messages that change group: 0.4 to 5.1% for the action, the side, the size and the times, 9 to 11% for the distance, 16% for the NQ spread, 17 to 22% for the best sizes.
+- One weak point: for ES, 5.8% of the messages have more than 50 orders ahead (3.8% in February), all in one group.
+- So version 2 is a small correction. No gain on the price is expected from it.
+
+### Rules (approved by Alexandre)
+1. The 9 training weeks only. Never the validation or the final test.
+2. Same weight for each week. If not, the active weeks of 2026 decide almost alone.
+3. Same fields and same limit of 0.1%. New candidate bounds only where the last group is above 1%: 75 and 150 orders ahead (100 was already there).
+4. No `[MACRO_EVENT]`: 4 releases in the training are too few to learn it. The calendar stays a feature given at the decision.
+5. Two times. Now: the code, and a draft (`v2_draft`) on the 2 weeks that we have. The real `v2` is computed once, when the 9 weeks are here. No long training before.
+6. Tests: v1 is found again exactly with its two days, and a separate code gives the same groups.
+
+### Limit, for the thesis
+- With bounds computed on the 9 weeks, a continual learning experiment knows a little about weeks that the model has not seen yet. Proposed for phase 10: a vocabulary computed only on the weeks of the first training. To be decided then.
+
+## 2026-12-25: Several weeks, step 5, vocabulary version 2, code and first draft
+
+### Delivered
+- `scripts/fit_vocabulary.py`, `src/pipeline/vocabulary_fit.py`, `src/tokenizer/vocabulary_report.py`, `configs/tokenizer/nq_es_v2.yaml`, `tests/test_vocabulary_weeks.py` (6 new tests). `VocabularyBuilder` can now give the same weight to each week.
+- Without `--draft`, the script stops if one of the 9 training weeks is missing. The validation and the final test are never listed.
+
+### Checks
+- **v1 is found again exactly**, with its two days (24 seconds, 2.8 GB of memory).
+- Separate code (no `src/`), from the merged files of the 2 weeks: same bounds for the new distance, the size, the orders ahead and the two times. The other fields are not checked again with separate code: their raw values were checked in phase 7.
+- Linux check: 224 passed, 2 skipped, 4 failed because of an old scikit-learn (known). 230 tests expected on the Mac.
+- Draft on 2 weeks: 106 seconds. Computed for 9 weeks: about 8 to 10 minutes.
+
+### Problem found with the approved rule: the mean of the weeks removes rare groups that mean something
+- The calm week divides the rare groups of the volatile week by almost two, and they fall below 0.1%.
+
+| Lost by the draft | February 2025 | January 2026 |
+|---|---|---|
+| Order moved to a price better than the best one | 0.13% | 0.06% |
+| NQ, mid move of 1.5 ticks or more, up or down | 0.30% | 0.06% |
+| Strong imbalance of the book, more than 0.7 | 0.22% | 0.07% |
+
+- These are the messages of the fast moments. The first one is the clearest: it would share its number with an order moved to the best price.
+- **Rule changed (choice left to Claude by Alexandre, 2026-12-25). It replaces rule 2**: a group is kept if it has at least 0.1% of the messages in at least one training week. On the 2 weeks, this keeps all the bounds of v1 except one (for NQ, a mid move of 1.5 ticks and one of 2 ticks or more share a group), and adds 75 orders ahead. It was found by looking at the frequencies of the groups only, never at the price.
+- Risk: a group can exist because of one special week only. Accepted: at 0.1% of a week, it has tens of thousands of examples.
+
+### Draft with the new rule (`v2_draft`, 2 weeks)
+- Against v1: one new bound (ES, 75 orders ahead), and the bounds of 2 ticks of the NQ mid move are removed. Nothing else changes. Report: `reports/vocabulary_v2_draft.md`.
+- v1 is still found again exactly. Separate code: same bounds for the same 5 fields.
+- Session of 2026-01-12 encoded with the draft, in memory: only the orders ahead and the mid move differ from the tokens v1.
+- Linux check: 225 passed, 2 skipped, 4 failed because of an old scikit-learn (known). 231 tests expected on the Mac.
+- **Step 5 is done, except the last computation**: the real `v2` is computed once, when the 9 training weeks are here (step 8). A draft is never used for a real training.
+- Run on the Mac (2026-12-25): 231 tests passed, draft in 77 seconds.
+
+## 2026-12-25: Several weeks, step 6, labels and features, rules fixed before the code
+
+### Rules (approved by Alexandre)
+1. **Features**: a new stage of `run_week.py`. They do not use the shape of the day, so they are final at once.
+2. **Shape of the day**: same method, the median of the training days, so one NFP does not make a habit. Never the validation or the final test.
+3. **Labels**: a separate command, because they need the 9 training weeks. A draft now, the real version after the purchase.
+4. A new folder for these labels. Those of phases 5 to 9 are not replaced.
+5. Same settings: width 0.75 for the tests, same horizons, NQ as the target of the features.
+6. Tests: the features and the labels of the prototype week are found again exactly, no value reads the future, and a separate code gives the same values.
+
+## 2026-12-25: Several weeks, step 6, labels and features, results
+
+### Delivered
+- Features: a new stage of `run_week.py`. File: `data/interim/CME/<NQ contract>/features/`. The calendar is read before any work, so a week that nobody checked stops at once. A correction of the calendar makes the features of this week again. The run stops if a feature is empty more than 1% of the time from 09:30 to 16:00.
+- Labels: `scripts/build_week_labels.py`, `configs/labels/weeks_v2.yaml`, `src/pipeline/week_labels.py`, `src/labels/day_shape.py`, `src/labels/week_label_report.py`. Files: `data/interim/CME/<contract>/labels_v2/` (`labels_v2_draft/` for a draft). The shape of the day is in `configs/labels/day_shape_<version>.json`.
+- Without `--draft`, the script stops if one of the 9 training weeks is missing. The validation weeks are labelled with the shape of the training weeks. The final test is never listed.
+- A training config can read several contracts: `data/interim/CME/{NQ}/features`. The folder of the state vectors does not do it yet (step 9).
+- `src/pipeline/week_choice.py` chooses the weeks, for the vocabulary and for the labels. 8 more tests.
+
+### Checks on the real data (Linux)
+- **Prototype week found again exactly**: the 86 columns of the features on the 5 sessions, and all the labels of NQ and ES (9.8 million rows), with the shape of its 3 days.
+- **No look at the future, week of 2026-01-11.** Features: the files of 01-13 were cut 2.3 s after the CPI, and the 52,203 rows before the cut are the same. Labels: all the prices of 01-14 after 10:00 were changed, and no barrier and no finished label changed before 10:00, for both markets.
+- **Separate code** (no `src/`): same shape of the day for both markets, and 6,000 random labels of January without any difference (barrier, label, exit time, move and spread). The features are not checked again with separate code: the code did not change since phase 6.
+- Time: 27 seconds for the features of a week, 21 seconds for the labels of 2 weeks.
+- Tests: 233 passed, 2 skipped, 4 failed because of an old scikit-learn (known). The 45 PyTorch tests pass. 239 tests expected on the Mac.
+
+### Seen in the data: does a shape of February 2025 work in January 2026?
+- Shape of the 3 days of the prototype, never fitted on January. Ratio = real move / expected move at 1 min. 1 is right.
+
+| | NQ, no shape | NQ, with shape | ES, no shape | ES, with shape |
+|---|---|---|---|---|
+| 08:30-09:30 | 1.68 | 2.08 | 2.00 | 2.82 |
+| 09:30-10:30 | 1.27 | 1.00 | 1.25 | 0.99 |
+| 10:30-16:00 | 1.00 | 1.03 | 1.02 | 1.07 |
+| 16:00-17:00 | 1.50 | 1.87 | 1.49 | 2.09 |
+
+- **The shape of the open is stable**: 11 months later, it still gives the right size at 09:30-10:30.
+- **It is wrong at 08:30-09:30 and after 16:00.** The week has a CPI at 8:30, and the shape does not know the releases. After 16:00, the cause was not searched. The main tests are at 09:30-16:00.
+- Labels of the two weeks, NQ, 1 min, width 0.75, whole session: 37 / 36 / 27% and 38 / 37 / 25% (up / down / neither). So the width of 0.75 gives the same balance on the two weeks.
+
+### Known limit, kept as in phase 5
+- The first move after 18:00 starts from the last price before the open. So the first 15 minutes contain the jump of the open: 1.99 instead of 0.63 for NQ, 1.54 instead of 0.75 for ES. It can only change the barriers of the first part of the evening. Not corrected: the approved rule is the same method, and the main tests are far from it.
+- US and European clocks change on different dates: in the week of 2025-03-23, London opens at 4:00 in New York and not at 3:00. The shape of the other weeks is a little wrong there.
+
+### Left for step 8
+- Real `v2` of the vocabulary and of the labels, computed once, when the 9 training weeks are here. A draft is never used for a real training.
+- Run on the Mac (2026-12-25): the 6 first stages were not done again, features in 17 seconds, labels of the 2 weeks in 15 seconds.
+
+## 2026-12-25: Several weeks, step 7, large files, rules fixed before the code
+
+### The problem
+- NQ alone is read inside the merged files, with the row of each NQ message in memory: 761 million rows x 8 bytes = 6.1 GB for the 9 training weeks.
+- One pass on the 9 weeks is about 46,400 steps and 3 h 10 (computed from the measured speed). The models of phase 8 had 22,020 and 29,930 steps in 10 passes.
+
+### Rules (approved by Alexandre)
+1. **Marks instead of the complete list of rows**: one row kept every 1,024 messages, about 6 MB. The blocks must be exactly the same.
+2. **2 passes at most** for the first model, about 6 h 30. Then the same model, same seed, with 4 passes, about 13 h. **4 passes are kept only if they win at least 0.05 bit** on the 10 validation days. The choice is then used for all the models, NQ + ES too. If the loss still falls clearly at the end of the chosen training, it is discussed before the other ones.
+3. **One save every 1,000 steps**, about 4 minutes. Before: every half pass.
+4. **Control on the 10 validation days during the training**: a fixed sample of 400 blocks per day, same weight for each day, 8 times per pass. At the end, the 10 days are measured completely.
+5. **Fine-tuning and regressions: one decision every 5 seconds** for the training. The validation and the test keep all the decisions. The baseline follows the same rule.
+6. **Tests**: a small training gives exactly the same weights as the old code, also after a stop. The memory is measured on the 2 weeks.
+
+### Limits known before
+- The validation days choose the stop, the number of passes and the settings. Their result will be a little too good. Only the final test is honest.
+- Test of ES: about 80 hours for 3 seeds of each version with 2 passes. To be decided after the first model.
+- A better loss on the next message is not a better prediction of the price (phase 9).
+
+## 2026-12-25: Several weeks, step 7, large files, results
+
+### Delivered
+- Marks: `src/training/stream_rows.py`. Used by the pre-training, the validation, the fine-tuning and phase 10.
+- Long training: `src/training/validation_sample.py` (fixed sample of the validation days), `src/training/complete_validation.py` (every message of the 10 days at the end, one file per day), and saves in the middle in `src/training/pretraining_run.py`.
+- Configs: `configs/training/weeks_nq_2passes.yaml` and `weeks_nq_4passes.yaml` (they differ only by the passes), and `weeks_check.yaml` (technical check on the Mac). Report: `scripts/report_week_pretraining.py`, with the choice of the number of passes.
+- The fine-tuning reads the messages in the file when it needs them. Before, all the training days were in memory, normal and mirrored: about 24 GB for 9 weeks (computed).
+- One training decision every 5 seconds: setting `seconds_between_training_decisions` for the regressions, LightGBM and the state vectors. Without it, everything is as in phases 6 and 9. The fine-tuning already did it.
+- 20 new tests in `tests/`, 5 in `tests_torch/`.
+
+### Checks on real data
+- **Memory**, NQ on the 10 days of the 2 weeks: 1,353 MB for the complete list, 1.3 MB for the marks. 20,000 random blocks: 0 different.
+- **Same training as the old code** (Linux, CPU, small model, pieces of 1 million messages of 4 real days): exactly the same weights, the same losses and the same tables.
+- **Stopped with a kill** in the middle of a pass, then started again from the last save: exactly the same weights.
+- Fine-tuning: the messages read in the file are equal to those of the old code, normal and mirrored, for NQ and for NQ + ES.
+- Sample against the complete measure, 100 blocks per day, model almost not trained: 10.94 against 10.92 bits. So the sample is for the controls only. The choices of the journal use the complete measure.
+- Linux: 253 tests passed, 4 failed because of an old scikit-learn (known), and the 50 PyTorch tests pass. 259 tests expected on the Mac.
+- **Technical check on the Mac** (2026-12-25, `weeks_check.yaml`, 1 pass on 02-03): 259 tests passed. 1,323 steps, about 6 minutes, about 66,000 messages per second, as in phase 8 (66,066). The complete measure takes 95 seconds for 33 million messages. The training loss and the validation loss fall together. These losses are not a result.
+- So, for the 9 weeks (computed): about 6 h 40 with 2 passes and 13 h 05 with 4 passes, controls and complete measure included.
+
+### Details decided while coding
+- The sample uses only the blocks that count half a context, so each day has exactly the same weight. The first 2,048 messages and the last ones of a day are never in it.
+- The two trainings have no early stop: with 2 or 4 passes, a stop would make the comparison unclear.
+
+### Left for step 9
+- For the price, the training still validates on one single day, and the rounds are written by hand. The rules for the 10 days are to be decided before the first result.
+- The folder of the state vectors does not follow the contracts yet.
+
+## 2026-12-25: Several weeks, step 8, money and order of the purchases (nothing is bought yet)
+
+### Decision (Alexandre)
+- **The 9 training weeks are kept**, although the plan goes above the first personal budget of $100. No week is removed.
+- Spent: $27.38. Left to buy: training $97.05 (7 weeks), validation $43.12 (2), final test $71.72 (3). Total of the plan: $239.27, so $114.27 above the credits, taxes not included.
+- `configs/budget.yaml`: personal budget $115, so $240 in total. This is the price of the plan and nothing more. Each purchase still waits for "yes".
+
+### Order
+1. The 7 training weeks. They fit in the credits, with only $0.57 left: $124.43 of $125.
+2. `run_week.py <Sunday> --no-tokens` on each one, then the check of the macro releases.
+3. The real `v2` of the vocabulary and of the labels, then the tokens v2 of all the weeks.
+4. The 2 validation weeks, with the personal budget.
+5. The final test only before phase 11.
+
+- `--no-tokens` is new: without it, the tokens of each new week would be written with v1, then again with v2. 1 more test.
+
+## 2026-12-25: Several weeks, step 8, week of 2025-03-23 (NQM5, ESM5), bought and built
+
+- Bought by Alexandre: $13.59, as shown. Total spent: $40.97. Credits left: about $84.03.
+- `run_week.py --no-tokens` on the Mac: 15.1 minutes, no failed check. Reports: `reports/weeks/2025-03-23/`.
+- 84,235,610 NQ messages and 60,568,601 ES messages in the raw files, as in the estimate.
+- **Book: 10 daily snapshots out of 10 are equal**, order by order, in queue order. This week has a good Sunday, so the Monday snapshot is compared too.
+- 0 unknown order, 0 FIFO error without explanation (3.78 million tests), 0 fill that does not fit the book. 419 FIFO errors after two icebergs in the same event: the known limit.
+- Merged stream: 144,733,425 rows, 0 problem.
+- **Separate code** (no `src/`): the first 3.0 million NQ messages and 2.6 million ES messages of Monday are equal to the raw files, and a plain replay gives the same 10 levels on each side for 600 random book states of each market. Control: with one cancel out of 1,000 forgotten on purpose, the check sees it. 26,000 values of 13 features on the 5 days: same values (rounding of the file).
+- The days start at 18:00 New York in summer time too (22:00 UTC).
+- London opens at 4:00 in New York this week, not at 3:00: the messages double at 4:00. This was expected (US and European clocks).
+- So the code works on a June contract, in summer time, with a good Sunday. The 6 other training weeks can be bought.

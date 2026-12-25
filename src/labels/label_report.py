@@ -88,22 +88,28 @@ def build_distribution(results):
     return lines
 
 
-def build_sessions(results):
-    """Share of up and down labels for each session."""
+def build_stability(results, groups, title):
+    """Share of up and down labels for each group of sessions. groups: name -> sessions."""
     middle = results.config["barrier_multiples"][len(results.config["barrier_multiples"]) // 2]
-    lines = ["## 3. Stability between the sessions", "",
+    lines = [title, "",
              "Up / down / neither, whole session, width " + str(middle) + ".", ""]
     for market in results.config["markets"]:
         rows = []
         for horizon in market["horizons_seconds"]:
             row = [horizon_text(horizon)]
-            for session_name in results.session_names:
-                means = results.labels.select(market["name"], [session_name], results.window_names, horizon, middle)
+            for session_names in groups.values():
+                means = results.labels.select(market["name"], session_names, results.window_names, horizon, middle)
                 row.append(" / ".join(percent_text(means[name], 0) for name in ["up", "down", "neither"]))
             rows.append(row)
         lines += ["**" + market["name"] + "**", ""]
-        lines += build_table(["Horizon"] + results.session_names, rows)
+        lines += build_table(["Horizon"] + list(groups), rows)
     return lines
+
+
+def build_sessions(results):
+    """One column per session."""
+    groups = {name: [name] for name in results.session_names}
+    return build_stability(results, groups, "## 3. Stability between the sessions")
 
 
 def build_counts(results):

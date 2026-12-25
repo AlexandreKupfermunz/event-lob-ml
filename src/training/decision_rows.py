@@ -6,6 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from src.calendars.cme_sessions import NANOSECONDS_PER_SECOND
 from src.features.feature_sets import add_barrier_features
 
 # From the future: used to train and to measure, never given to a model.
@@ -20,6 +21,23 @@ class DecisionRows:
     times_ns: np.ndarray
     features: dict
     outcomes: dict
+
+
+def keep_training_decisions(times_ns, seconds_between_decisions):
+    """True for one decision every N seconds, on round times. Example with 5: 10:00:00, 10:00:05...
+
+    Two decisions 1 second apart have almost the same label: for a training, they only take memory.
+    """
+    return (np.asarray(times_ns) // NANOSECONDS_PER_SECOND) % seconds_between_decisions == 0
+
+
+def keep_rows(rows, is_kept):
+    """Some of the rows."""
+    return DecisionRows(
+        times_ns=rows.times_ns[is_kept],
+        features={name: values[is_kept] for name, values in rows.features.items()},
+        outcomes={name: values[is_kept] for name, values in rows.outcomes.items()},
+    )
 
 
 def load_labels(path, horizon_seconds, barrier_multiple):

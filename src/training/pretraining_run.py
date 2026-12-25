@@ -1,8 +1,9 @@
-"""Pre-training of the transformer on the next message, with a save every half pass.
+"""Pre-training of the transformer on the next message.
 
 `last.pt`  everything needed to go on after a stop.
 `best.pt`  the weights with the lowest validation loss, and its measures.
-A stop loses at most half a pass. The blocks of a pass depend only on the seed and on the number of the
+There is a save at each measure, and also every `steps_between_saves` steps if the config has this setting.
+The blocks of a pass depend only on the seed and on the number of the
 pass, so a training that was stopped sees the same blocks as one that was not.
 """
 
@@ -22,15 +23,18 @@ from src.training.message_validation import NATS_TO_BITS, ValidationDay
 from src.training.optimizer import build_optimizer, find_learning_rate, learn_from_loss
 from src.training.sequences import cut_sequences, field_sizes, split_questions
 from src.training.stop_rule import StopRule
-from src.training.stream_fields import find_stream_rows, list_input_fields, list_target_fields
+from src.training.stream_fields import list_input_fields, list_target_fields
+from src.training.stream_rows import StreamRows
+from src.training.validation_sample import ValidationSample
 
 LAST_FILE = "last.pt"
 BEST_FILE = "best.pt"
-MEASURES_PER_PASS = 2
+MEASURES_PER_PASS = 2                  # if the config does not say it
 STEPS_BETWEEN_PRINTS = 200
 # Settings that do not change the training: they can be different after a stop.
 FREE_SETTINGS = ["report_path", "checkpoint_dir", "sizes", "references_path", "memory_check",
-                 "success_gain_bits", "size_gain_bits", "best_reference"]
+                 "success_gain_bits", "size_gain_bits", "best_reference", "steps_between_saves",
+                 "passes_choice"]
 
 
 class MessageSession:
@@ -40,7 +44,7 @@ class MessageSession:
         vocabulary_path = project_root / config["vocabulary_path"]
         self.vocabulary = load_vocabulary(vocabulary_path)
         self.tokens, self.times = open_session(project_root / config["tokens_dir"], session_name, vocabulary_path)
-        self.rows = find_stream_rows(self.tokens, self.vocabulary, config["stream"])
+        self.rows = StreamRows(self.tokens, self.vocabulary, config["stream"])
 
 
 def find_size(config, size_name):
@@ -90,6 +94,15 @@ def learn_from_blocks(model, optimizer, sessions, blocks, config, learning_rate,
     return loss.detach()
 
 
+def open_validation(config, project_root):
+    """A sample of several days (`validation_days`), or every message of one day (`validation`)."""
+    if "validation_days" in config:
+        sessions = ((name, MessageSession(config, name, project_root)) for name in config["validation_days"])
+        return ValidationSample(config, sessions, config["stream"])
+    session = MessageSession(config, config["validation"], project_root)
+    return ValidationDay(config, session, config["validation"], config["stream"])
+
+
 class Pretraining:
     """The training of one size of the model."""
 
@@ -99,17 +112,21 @@ class Pretraining:
         self.size = find_size(config, size_name)
         self.folder = project_root / config["checkpoint_dir"] / size_name
         self.sessions = [MessageSession(config, name, project_root) for name in config["training"]]
-        validation_session = MessageSession(config, config["validation"], project_root)
-        self.validation_day = ValidationDay(config, validation_session, config["validation"], config["stream"])
-        self.model = build_model(config, self.size, validation_session.vocabulary).to(device)
+        self.validation_day = open_validation(config, project_root)
+        self.model = build_model(config, self.size, self.sessions[0].vocabulary).to(device)
         self.optimizer = build_optimizer(self.model, config["learning_rate"], config["weight_decay"])
-        self.stop_rule = StopRule(config["smallest_gain_bits"], config["patience_passes"] * MEASURES_PER_PASS)
+        self.measures_per_pass = config.get("measures_per_pass", MEASURES_PER_PASS)
+        self.steps_between_saves = config.get("steps_between_saves")
+        self.stop_rule = StopRule(config["smallest_gain_bits"], config["patience_passes"] * self.measures_per_pass)
         self.pass_number = 0
         self.next_step_of_pass = 0
         self.steps_of_pass = 0
         self.step = 0
         self.history = []
         self.is_finished = False
+        # Since the last measure. They are saved too, so a stop does not change the history.
+        self.training_losses = []
+        self.training_seconds = 0.0
 
     def restore(self):
         """Goes on from the last save. Returns False if there is none."""
@@ -124,6 +141,8 @@ class Pretraining:
         self.stop_rule.restore(saved["stop_rule"])
         for name in ["pass_number", "next_step_of_pass", "step", "history", "is_finished"]:
             setattr(self, name, saved[name])
+        self.training_losses = saved.get("training_losses", [])         # not in the saves of phase 8
+        self.training_seconds = saved.get("training_seconds", 0.0)
         return True
 
     def _save_last(self):
@@ -133,6 +152,7 @@ class Pretraining:
             "optimizer": self.optimizer.state_dict(), "stop_rule": self.stop_rule.read_state(),
             "pass_number": self.pass_number, "next_step_of_pass": self.next_step_of_pass, "step": self.step,
             "history": self.history, "is_finished": self.is_finished,
+            "training_losses": self.training_losses, "training_seconds": self.training_seconds,
         }, self.folder / LAST_FILE)
 
     def _save_best(self, table, past_loss):
@@ -152,17 +172,17 @@ class Pretraining:
         self.step = self.step + 1
         return loss
 
-    def _measure(self, training_losses, start_time):
-        """Validation, saves, and one line on the screen."""
-        training_seconds = time.time() - start_time
+    def _measure(self):
+        """Validation, and one line on the screen."""
+        start_time = time.time()
         table, past_loss = self.validation_day.measure(self.model, self.device, self.config["precision"])
         loss = table.total()
         is_best = self.stop_rule.add(loss)
         self.history.append({
             "passes": self.pass_number + self.next_step_of_pass / self.steps_of_pass, "step": self.step,
-            "training_bits": float(np.mean(training_losses)), "validation_bits": loss,
+            "training_bits": float(np.mean(self.training_losses)), "validation_bits": loss,
             "validation_first_bits": table.total(messages=FIRST_OF_EVENT), "is_best": is_best,
-            "training_seconds": training_seconds, "validation_seconds": time.time() - start_time - training_seconds,
+            "training_seconds": self.training_seconds, "validation_seconds": time.time() - start_time,
         })
         if is_best:
             self._save_best(table, past_loss)
@@ -171,47 +191,66 @@ class Pretraining:
             mark = "  best"
         print("  pass {:4.1f}  training {:.3f}  validation {:.3f}  first of event {:.3f}  ({:.0f} s){}".format(
             self.history[-1]["passes"], self.history[-1]["training_bits"], loss,
-            self.history[-1]["validation_first_bits"], time.time() - start_time, mark), flush=True)
+            self.history[-1]["validation_first_bits"],
+            self.history[-1]["training_seconds"] + self.history[-1]["validation_seconds"], mark), flush=True)
+        self.training_losses = []
+        self.training_seconds = 0.0
+
+    def _read_losses(self, waiting_losses):
+        """Reads a group of losses, in bits. Reading stops the GPU, so it is not done at each step."""
+        if len(waiting_losses) == 0:
+            return
+        self.training_losses += (torch.stack(waiting_losses).cpu().double() * NATS_TO_BITS).tolist()
+        if not np.isfinite(self.training_losses[-1]):
+            raise RuntimeError("The loss is not a number any more. The last save is still good.")
+        print("\r  step {:,}  loss {:.3f}   ".format(
+            self.step, np.mean(self.training_losses[-STEPS_BETWEEN_PRINTS:])), end="", flush=True)
+
+    def _must_save(self):
+        """True every `steps_between_saves` steps."""
+        return self.steps_between_saves is not None and self.step % self.steps_between_saves == 0
 
     def _run_steps(self, blocks, last_step):
-        """Trains until a step of the pass. Returns the losses, in bits."""
+        """Trains until a step of the pass, with a save from time to time."""
         batch_size = self.config["sequences_per_step"]
         waiting_losses = []
-        losses = []
+        start_time = time.time()
         while self.next_step_of_pass < last_step:
             first = self.next_step_of_pass * batch_size
             progress = (self.pass_number + self.next_step_of_pass / self.steps_of_pass) / self.config["most_passes"]
             waiting_losses.append(self._train_step(blocks[first:first + batch_size], progress))
             self.next_step_of_pass = self.next_step_of_pass + 1
-            # Reading a loss stops the GPU, so they are read by groups.
-            if len(waiting_losses) == STEPS_BETWEEN_PRINTS or self.next_step_of_pass == last_step:
-                losses += (torch.stack(waiting_losses).cpu().double() * NATS_TO_BITS).tolist()
+            must_save = self._must_save() and self.next_step_of_pass < last_step      # a measure saves too
+            if len(waiting_losses) == STEPS_BETWEEN_PRINTS or must_save:
+                self._read_losses(waiting_losses)
                 waiting_losses = []
-                if not np.isfinite(losses[-1]):
-                    raise RuntimeError("The loss is not a number any more. The last save is still good.")
-                print("\r  step {:,}  loss {:.3f}   ".format(self.step, np.mean(losses[-STEPS_BETWEEN_PRINTS:])),
-                      end="", flush=True)
+            if must_save:
+                self.training_seconds += time.time() - start_time
+                self._save_last()
+                start_time = time.time()
+        self._read_losses(waiting_losses)
+        self.training_seconds += time.time() - start_time
         print("\r", end="")
-        return losses
+
+    def _next_measure(self):
+        """Step of the next validation, inside the pass."""
+        for place in range(1, self.measures_per_pass + 1):
+            step = self.steps_of_pass * place // self.measures_per_pass
+            if step > self.next_step_of_pass:
+                return step
+        return self.steps_of_pass
 
     def run(self):
         """Trains until the stop rule or the last pass."""
         self.folder.mkdir(parents=True, exist_ok=True)
-        batch_size = self.config["sequences_per_step"]
         self.model.train()
         while not self.is_finished:
             blocks = draw_training_blocks([len(session.rows) for session in self.sessions], self.config["context"],
                                           self.config["seed"], self.pass_number)
             # The blocks of a last batch that is not full are left out.
-            self.steps_of_pass = len(blocks) // batch_size
-            middle = self.steps_of_pass // 2
-            if self.next_step_of_pass < middle:
-                last_step = middle
-            else:
-                last_step = self.steps_of_pass
-            start_time = time.time()
-            losses = self._run_steps(blocks, last_step)
-            self._measure(losses, start_time)
+            self.steps_of_pass = len(blocks) // self.config["sequences_per_step"]
+            self._run_steps(blocks, self._next_measure())
+            self._measure()
             if self.next_step_of_pass == self.steps_of_pass:
                 self.pass_number = self.pass_number + 1
                 self.next_step_of_pass = 0

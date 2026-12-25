@@ -12,7 +12,7 @@ class BlockValidationDay(ValidationDay):
 
     def __init__(self, config, session, session_name):
         super().__init__(config, session, session_name, config["stream"])
-        times = np.asarray(session.times)[session.rows]
+        times = np.asarray(session.times)[session.rows.read_all()]
         self.block_numbers, self.block_places = np.unique(
             number_blocks(times, config["block_minutes"] * 60), return_inverse=True)
         self._empty_blocks()

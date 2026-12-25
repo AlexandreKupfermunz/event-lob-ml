@@ -29,17 +29,42 @@ def describe(values):
     return [percent_text(missing)] + [number_text(point, 2) for point in points]
 
 
+def join_window(columns_by_session, session_names, window):
+    """name -> values of all the sessions, in one part of the day."""
+    parts = [select_rows(columns_by_session[name], name, window) for name in session_names]
+    return {name: np.concatenate([part[name] for part in parts]) for name in parts[0]}
+
+
+def find_missing_features(columns, largest_share):
+    """Names of the columns with too many empty values."""
+    names = []
+    for name, values in columns.items():
+        if 1 - np.mean(np.isfinite(values)) > largest_share:
+            names.append(name)
+    return names
+
+
+def build_table_lines(columns):
+    """One line per feature."""
+    rows = [[name] + describe(values) for name, values in columns.items() if name not in HIDDEN]
+    return build_table(["Feature", "Missing", "5%", "Median", "95%"], rows)
+
+
+def build_week_report(week_name, target, session_names, window, columns):
+    """Report of the features of one week. columns: result of `join_window`."""
+    lines = [
+        "# Features of " + target + ", week of " + week_name, "",
+        "Written by `scripts/run_week.py`. Do not edit by hand. No label is used here.", "",
+        "Sessions: " + ", ".join(session_names) + ", " + "-".join(window) + " in New York.",
+        "The names are explained in `reports/phase6_features.md`.", "",
+    ]
+    return "\n".join(lines + build_table_lines(columns)).rstrip() + "\n"
+
+
 def build_report(config, columns_by_session):
-    """The whole report, in Markdown."""
+    """The whole report of the prototype week, in Markdown."""
     window = config["report_window"]
-    parts = []
-    for session_name in config["report_sessions"]:
-        parts.append(select_rows(columns_by_session[session_name], session_name, window))
-    rows = []
-    for name in parts[0]:
-        if name not in HIDDEN:
-            values = np.concatenate([part[name] for part in parts])
-            rows.append([name] + describe(values))
+    columns = join_window(columns_by_session, config["report_sessions"], window)
     lines = [
         "# Phase 6: features of " + config["target"]["name"], "",
         "Written by `scripts/build_features.py`. Do not edit by hand. No label is used here.", "",
@@ -50,5 +75,5 @@ def build_report(config, columns_by_session):
         + config["target"]["name"] + ". The number at the end of a name is a number of seconds.",
         "bp = basis points. These columns are divided by the barrier before the training.", "",
     ]
-    lines += build_table(["Feature", "Missing", "5%", "Median", "95%"], rows)
+    lines += build_table_lines(columns)
     return "\n".join(lines).rstrip() + "\n"

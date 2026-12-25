@@ -18,3 +18,11 @@ book:
   depth: 10                   # visible levels on each side
 merge:
   block_rows: 500000          # messages per market merged at once
+features:                       # same settings as configs/features/nq_prototype_week.yaml
+  target: NQ                  # the other market is only a source of information
+  calendar_path: configs/calendars/macro_releases.yaml
+  decision_interval_seconds: 1
+  fast_messages: 2048
+  block_rows: 1000000
+  check_window: ["09:30", "16:00"]
+  largest_missing_share: 0.01   # the run stops if a feature is empty more often in this window

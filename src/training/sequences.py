@@ -17,12 +17,15 @@ def field_sizes(vocabulary, field_names):
 
 
 def cut_sequences(tokens, rows, starts, context_length):
-    """Sequences of context_length + 1 messages. starts: places in `rows`. Shape [sequence, message, field]."""
+    """Sequences of context_length + 1 messages. rows: StreamRows. starts: places of the first messages.
+
+    Shape [sequence, message, field].
+    """
     if np.max(starts) + context_length + 1 > len(rows):
         raise ValueError("A sequence goes after the end of the session")
     sequences = []
     for start in starts:
-        sequence_rows = rows[start:start + context_length + 1]
+        sequence_rows = rows.read(int(start), context_length + 1)
         block = np.asarray(tokens[sequence_rows[0]:sequence_rows[-1] + 1])
         sequences.append(block[sequence_rows - sequence_rows[0]])
     return np.stack(sequences)

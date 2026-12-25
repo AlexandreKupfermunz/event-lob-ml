@@ -22,7 +22,7 @@ from src.tokenizer.vocabulary import load_vocabulary  # noqa: E402
 from src.training.device import choose_device  # noqa: E402
 from src.training.speed_report import build_report  # noqa: E402
 from src.training.speed_test import SpeedTest  # noqa: E402
-from src.training.stream_fields import find_stream_rows  # noqa: E402
+from src.training.stream_rows import StreamRows  # noqa: E402
 
 
 def list_cases(config):
@@ -51,7 +51,7 @@ def main():
     vocabulary_path = PROJECT_ROOT / config["vocabulary_path"]
     vocabulary = load_vocabulary(vocabulary_path)
     tokens, _ = open_session(PROJECT_ROOT / config["tokens_dir"], config["session"], vocabulary_path)
-    rows = find_stream_rows(tokens, vocabulary, config["stream"])
+    rows = StreamRows(tokens, vocabulary, config["stream"])
     test = SpeedTest(config, tokens, rows, vocabulary, device)
     report_path = PROJECT_ROOT / config["report_path"]
     start_time = time.time()

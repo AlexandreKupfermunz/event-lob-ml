@@ -1,0 +1,28 @@
+# Labels of the training and validation weeks. Same settings as the prototype week (phase 5).
+# Rules: reports/JOURNAL.md, 2026-12-25. The shape of the day comes from the training weeks only.
+# The contracts and the folders come from the date of each week, with configs/pipeline.yaml.
+# Files: data/interim/CME/<contract>/labels_<version>/. The labels of phases 5 to 9 are not replaced.
+
+version: v2
+
+markets:
+  - name: NQ
+    dollars_per_tick: 5.0
+    commission_dollars: 5.0       # round trip, assumption to check with a broker. Used in the report only.
+    horizons_seconds: [10, 30, 60, 300, 900]
+  - name: ES
+    dollars_per_tick: 12.5
+    commission_dollars: 5.0
+    horizons_seconds: [60, 300, 900]      # 10 s is too short for ES (phase 4)
+
+decision_interval_seconds: 1
+barrier_multiples: [0.5, 0.75, 1.0]       # barrier = multiple x expected move
+
+volatility:
+  step_seconds: 10                # moves used to measure the volatility
+  lookback_seconds: 1800          # 30 minutes of past
+  minimum_seconds: 600            # no label before 10 minutes of past
+  profile_bin_seconds: 900        # one value of the profile every 15 minutes
+
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+report_windows: ["09:30-10:30", "10:30-16:00"]

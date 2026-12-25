@@ -17,6 +17,7 @@ from src.tokenizer.fields import CATEGORIES, FIELD_NAMES, FIELD_ROLES, FIRST_VAL
 
 ALL_MARKETS = "all"
 LARGEST_ID = 255               # the token files use one byte per field
+SHARE_SCALE = 10 ** 12         # shares are added as whole numbers: 0.1% = 1,000,000,000
 
 
 def list_scopes(settings, market_names):
@@ -42,17 +43,47 @@ def select_market(market, market_names, scope):
 
 
 class VocabularyBuilder:
-    """Counts the values of the training sessions in the candidate groups."""
+    """Counts the values of the training sessions in the candidate groups.
+
+    The sessions are put together in weeks with `close_week`. A group is kept if it has at least
+    `min_group_share` of the messages in at least one week.
+    Example with a limit of 0.1%: 0.13% in a volatile week and 0.06% in a calm one. The group is kept.
+    Its mean, 0.09%, would be too small. The number of messages of a week does not matter.
+    Without `close_week`, all the sessions are one week (v1).
+    """
 
     def __init__(self, config):
         self.config = config
         self.market_names = [market["name"] for market in config["markets"]]
+        self.week_shares = []            # one per week: (name of the counted group, scope) -> shares
+        self._start_week()
+
+    def _start_week(self):
+        """Empty counts."""
         self.counts = {}                 # (name of the counted group, scope) -> counts
         self.message_counts = np.zeros(len(self.market_names), dtype=np.int64)
+
+    def close_week(self):
+        """Counts of the week -> shares of its messages. The next sessions belong to another week."""
+        shares = {}
+        for (name, scope), counts in self.counts.items():
+            shares[(name, scope)] = counts / self._count_messages(scope)
+        self.week_shares.append(shares)
+        self._start_week()
 
     def _counted_name(self, field):
         """Two pooled fields share the same counts."""
         return self.config["candidate_bounds"][field].get("pooled", field)
+
+    def _count_messages(self, scope):
+        """Messages of one market, or of all of them, in the current week."""
+        if scope == ALL_MARKETS:
+            message_count = self.message_counts.sum()
+        else:
+            message_count = self.message_counts[self.market_names.index(scope)]
+        if message_count == 0:
+            raise ValueError("No message in this week: " + scope)
+        return message_count
 
     def add_messages(self, market):
         """Counts the messages of each market."""
@@ -71,25 +102,26 @@ class VocabularyBuilder:
             counts = groups.count_groups(candidates, values[is_used])
             self.counts[key] = self.counts.get(key, 0) + counts
 
-    def _min_count(self, field, scope):
-        """Smallest number of tokens allowed in a group."""
-        if scope == ALL_MARKETS:
-            message_count = self.message_counts.sum()
-        else:
-            message_count = self.message_counts[self.market_names.index(scope)]
+    def _pooled_count(self, field):
+        """How many fields are counted together with this one. 1 = alone."""
         name = self._counted_name(field)
         pooled_count = 0
         for other in self.config["candidate_bounds"]:
             if self._counted_name(other) == name:
                 pooled_count = pooled_count + 1
-        return self.config["min_group_share"] * message_count * pooled_count
+        return pooled_count
+
+    def candidate_shares(self, field, scope):
+        """Share of the messages in each candidate group: array [week, group]."""
+        key = (self._counted_name(field), scope)
+        return np.array([shares[key] for shares in self.week_shares]) / self._pooled_count(field)
 
     def _fit_bounds(self, field, scope):
         """Final bounds of one table."""
         settings = self.config["candidate_bounds"][field]
         bounds = [int(bound) for bound in settings["bounds"]]
-        counts = self.counts[(self._counted_name(field), scope)]
-        min_count = self._min_count(field, scope)
+        counts = np.rint(self.candidate_shares(field, scope) * SHARE_SCALE).astype(np.int64)
+        min_count = self.config["min_group_share"] * SHARE_SCALE
         if settings.get("symmetric", False):
             return groups.mirror_bounds(groups.merge_mirrored_groups(bounds, counts, min_count))
         return groups.merge_small_groups(bounds, counts, min_count)
@@ -106,6 +138,8 @@ class VocabularyBuilder:
 
     def build(self):
         """Returns the finished vocabulary."""
+        if self.message_counts.sum() > 0:
+            self.close_week()
         fields = {}
         for field in FIELD_NAMES:
             if field in self.config["candidate_bounds"]:
@@ -122,13 +156,16 @@ class VocabularyBuilder:
         for field, description in fields.items():
             if description["id_count"] - 1 > LARGEST_ID:
                 raise ValueError("Too many numbers for one byte: " + field)
-        return Vocabulary({
+        content = {
             "version": self.config["version"],
             "training_sessions": self.config["training_sessions"],
             "min_group_share": self.config["min_group_share"],
             "market_names": self.market_names,
             "fields": fields,
-        })
+        }
+        if "training_weeks" in self.config:
+            content["training_weeks"] = self.config["training_weeks"]      # a group is kept if one week is enough
+        return Vocabulary(content)
 
 
 class Vocabulary:
@@ -182,10 +219,10 @@ def load_vocabulary(path):
         return Vocabulary(json.load(handle))
 
 
-def save_vocabulary(vocabulary, path):
-    """Writes the vocabulary. A version that exists is never replaced by another content."""
+def save_vocabulary(vocabulary, path, may_replace=False):
+    """Writes the vocabulary. A version that exists is never replaced by another content, except a draft."""
     path = pathlib.Path(path)
-    if path.exists():
+    if path.exists() and not may_replace:
         if load_vocabulary(path).content != vocabulary.content:
             raise ValueError("This version already exists with other groups, change the version: " + str(path))
         return

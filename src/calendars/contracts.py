@@ -45,12 +45,16 @@ def find_week_contract(market, sunday):
 
 
 def fill_contracts(folder, session_name):
-    """Replaces {contracts} in a folder. Example: 2025-03-24, ".../{contracts}/v2" gives ".../NQM5_ESM5/v2".
+    """Replaces {contracts}, {NQ} and {ES} in a folder. Examples for 2025-03-24:
+    ".../{contracts}/v2" gives ".../NQM5_ESM5/v2", and ".../{NQ}/features" gives ".../NQM5/features".
 
-    So one config can read sessions of several contracts. A folder without {contracts} does not change.
+    So one config can read sessions of several contracts. A folder without these fields does not change.
     """
-    if CONTRACTS_FIELD not in str(folder):
+    if "{" not in str(folder):
         return str(folder)
     day = datetime.date.fromisoformat(session_name)
-    contracts = "_".join(find_contract(market, day) for market in MARKETS)
-    return str(folder).replace(CONTRACTS_FIELD, contracts)
+    contracts = [find_contract(market, day) for market in MARKETS]
+    filled = str(folder).replace(CONTRACTS_FIELD, "_".join(contracts))
+    for market, contract in zip(MARKETS, contracts):
+        filled = filled.replace("{" + market + "}", contract)
+    return filled

@@ -120,7 +120,7 @@ My DSAI bachelor thesis is probably about **continual learning on time series**.
 ### 3.1 Budget
 
 - **Databento credits**: $125 at sign-up, for historical data only, **valid 6 months**, card required for verification (checked on 2026-12-20 in the official docs).
-- **Personal budget**: $100 maximum. Kept in reserve while the credits are enough.
+- **Personal budget**: $115 maximum, taxes not included (raised from $100 on 2026-12-25: exact price of the 13 weeks). Kept in reserve while the credits are enough.
 - Reference from the Databento portal: $125 is about 14 months of MBO for a single product (ES). The real NQ price is measured on the prototype.
 - **Timing rule**: the 6-month clock starts at sign-up. Once the parser is validated on the prototype week, download all the planned history before the credits expire, even if it is processed later.
 - **Never request a whole dataset** (`ALL_SYMBOLS`): $125 = only 1 day of MBO for all of CME. Always filter by symbol.
@@ -213,7 +213,7 @@ data/tokens/CME/NQH5_ESH5/<version>/<session date>.{tokens.npy,times.npy,json}  
 data/interim/CME/weeks/<Sunday>/<stage>.json   complete stages of a week
 data/vectors/NQH5/<model>/<session date>.{normal,mirror}.{vectors.npy,times.npy,json}   state vectors (phase 9)
 ```
-**One command per week** (2026-12-25): `scripts/run_week.py <Sunday>` goes from the raw files to the tokens, and goes on after a stop. The weeks are only in `configs/weeks.yaml`. The contracts, the sessions and the folders come from the date. The settings are in `configs/pipeline.yaml`. The scripts with one config per market (`build_book.py`...) are only for the prototype week: they read a whole contract folder, which can now contain several weeks. In a training config, `tokens_dir` can contain `{contracts}`, and `training_weeks` (Sundays) replaces the list of sessions.
+**One command per week** (2026-12-25): `scripts/run_week.py <Sunday>` goes from the raw files to the tokens and the features, and goes on after a stop. The labels need all the training weeks: `scripts/build_week_labels.py`. The weeks are only in `configs/weeks.yaml`. The contracts, the sessions and the folders come from the date. The settings are in `configs/pipeline.yaml`. The scripts with one config per market (`build_book.py`...) are only for the prototype week: they read a whole contract folder, which can now contain several weeks. In a training config, `tokens_dir` can contain `{contracts}`, and `training_weeks` (Sundays) replaces the list of sessions. `features_dir` and `labels_dir` can contain `{NQ}` or `{ES}`. The rows of one market are never loaded for several days: use `StreamRows` (`src/training/stream_rows.py`).
 
 `data/raw/MANIFEST.csv`: source, dataset, schema, symbol, start, end, size, sha256, estimated cost, download date.
 
@@ -257,6 +257,7 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - File: `data/interim/<venue>/<symbol>/labels/<session date>.parquet`.
 - A feature can only use messages with `ts_recv_ns` <= `decision_ts_ns`. Every column after `barrier_ticks` comes from the future.
 - Taker cost = (`spread_ticks` + `exit_spread_ticks`) / 2 + commission. The commission is not in the file.
+- `labels_v2/`: training and validation weeks, shape of the day fitted on the 9 training weeks (`configs/labels/day_shape_v2.json`). A folder that ends with `_draft` is only a test.
 - `labels_round1/`: NQ labels of phase 6, round 1. Their shape of the day does not use the validation day. Never mix the two folders.
 
 **Features** (phase 6, one row per second)
@@ -287,7 +288,7 @@ One aggressive order = the `T` messages with the same event **and the same `orde
 - Context: spread, best bid size, best ask size, imbalance of levels 1 to 5, mid move, time of day (30 min, New York).
 - **The book of a token is the one AFTER its message** (decision of 2026-12-23): it is known when the message arrives. In the middle of an event, it stays the book before the event. The distances are measured from the best price BEFORE the event.
 - In every field: 0 = `[PAD]`, 1 = no value. The vocabulary is in `configs/tokenizer/vocabulary_<version>.json`.
-- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, but they are not used: a sequence never crosses two sessions (decision of 2026-12-25). No `[MACRO_EVENT]` for now. The 9 training weeks have 2 NFP and 2 CPI, but no FOMC: to decide with version 2 of the vocabulary.
+- Special tokens: `[SESSION_START]`, `[PAD]`. `[GAP]` and `[ROLL]` have a number, but they are not used: a sequence never crosses two sessions (decision of 2026-12-25). No `[MACRO_EVENT]` (decision of 2026-12-25): 4 releases in the training weeks are too few to learn it. The calendar is a feature given at the decision. Version 2 of the vocabulary: `scripts/fit_vocabulary.py`, computed once on the 9 training weeks.
 - Prices are always **relative** (in ticks), never absolute.
 - Predicting the next token = one **classification** per field (cross-entropy).
 
@@ -393,6 +394,7 @@ event-lob-ml/
 - Causal decoder transformer, 2 to 10 M parameters.
 - **Context**: the last 2048 messages, one token each (done, NQ alone). **Summaries of the older past: not built yet** (decision of 2026-12-24). 40 blocks of each size 16, 32, 64, 128, 256 and 512 messages, one learned vector per block: 240 summaries, about 1 min 15 to 2 min 15 of past at 09:30-16:00. One shape only is tested, on the new weeks, with the success rule of phase 9.
 - Extensions, only later: local attention, model with a memory (Mamba type), removing the orders far from the price. Details in the journal (2026-12-22).
+- **On the 9 training weeks** (rules of 2026-12-25, step 7): 2 passes, then 4 passes with the same seed. 4 are kept only if they win at least 0.05 bit on the 10 validation days. Same number of passes for all the models. Configs: `configs/training/weeks_nq_*.yaml`.
 - One head per field, loss = sum of cross-entropies.
 - Optional: validate the architecture on FI-2010.
 - **Done when**: it beats the trivial baselines (marginal frequency, "same token as the previous one").

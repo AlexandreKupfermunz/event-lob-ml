@@ -1,0 +1,37 @@
+# Technical check of the long training on the Mac, before the 9 weeks are here: about 10 minutes.
+# Same code and same settings, 1 pass on one day. Its loss is not a result. Paths are relative to the repo root.
+
+vocabulary_path: configs/tokenizer/vocabulary_v1.json
+tokens_dir: data/tokens/CME/{contracts}/v1
+checkpoint_dir: data/checkpoints/weeks/check
+report_path: reports/pretraining_weeks_check.md
+
+stream: NQ
+training: ["2025-02-03"]
+validation_days: ["2026-01-12", "2026-01-13"]
+validation_blocks_per_day: 400
+windows: ["18:00", "03:00", "08:30", "09:30", "10:30", "16:00", "17:00"]
+
+sizes:
+  - {name: medium, width: 256, layers: 6, heads: 4}
+context: 2048
+chained_heads: true
+
+sequences_per_step: 8
+most_passes: 1
+patience_passes: 1
+measures_per_pass: 8
+steps_between_saves: 200
+smallest_gain_bits: 0.005
+precision: bfloat16
+learning_rate: 0.001
+last_learning_rate_share: 0.1        # the learning rate ends at this share of its highest value
+warm_up_steps: 500
+weight_decay: 0.01
+largest_gradient: 1.0
+seed: 1
+
+# Used by scripts/check_memory.py only.
+memory_check: {sequences: 8, context: 256, steps: 600, learning_rate: 0.001, largest_bits: 0.5}
+# Used by the report only.
+passes_choice: {short_passes: 2, long_passes: 4, smallest_gain_bits: 0.05}

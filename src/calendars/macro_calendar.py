@@ -20,6 +20,10 @@ NANOSECONDS_PER_MINUTE = 60 * NANOSECONDS_PER_SECOND
 OFFICIAL_SITES = ("https://www.bls.gov/", "https://www.federalreserve.gov/")
 
 
+class UncheckedWeek(ValueError):
+    """Nobody has checked the releases of this week."""
+
+
 @dataclasses.dataclass(frozen=True)
 class Release:
     """One macro number. time_ns: UTC. source: link to the official page."""
@@ -56,8 +60,8 @@ class MacroCalendar:
         """Stops if nobody checked the week of this session. No release and not checked are not the same."""
         sunday = find_sunday(session_date)
         if sunday not in self.checked_sundays:
-            raise ValueError("The macro releases of the week of " + sunday.isoformat() + " are not checked. "
-                             "Complete configs/calendars/macro_releases.yaml first.")
+            raise UncheckedWeek("The macro releases of the week of " + sunday.isoformat() + " are not checked. "
+                                "Complete configs/calendars/macro_releases.yaml first.")
 
     def major_releases(self, sunday):
         """The major releases of one checked week, in order."""

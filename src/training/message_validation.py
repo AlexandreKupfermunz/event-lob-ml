@@ -38,14 +38,14 @@ class ValidationDay:
     """One session, with the market, the window and the event of each message."""
 
     def __init__(self, config, session, session_name, stream_name):
-        """session: MessageSession (tokens, times, rows)."""
+        """session: MessageSession (tokens, times, rows). The labels of the whole day stay in memory."""
         self.stream_name = stream_name
         self.session = session
         self.batch_size = config["sequences_per_step"]
         self.context_length = config["context"]
         self.window_names = build_window_names(config["windows"])
         self.market_names = session.vocabulary.market_names
-        rows = session.rows
+        rows = session.rows.read_all()
         windows = build_day_windows(datetime.date.fromisoformat(session_name), config["windows"])
         self.windows = label_times(np.asarray(session.times)[rows], windows)
         self.is_event_start = find_event_starts(session.tokens, session.vocabulary)[rows]
@@ -53,13 +53,21 @@ class ValidationDay:
         self.markets = np.asarray(session.tokens[:, FIELD_COLUMNS["market"]])[rows].astype(np.int64) - FIRST_VALUE_ID
         self.blocks = list_scored_blocks(len(rows), self.context_length)
 
+    def _read_sequences(self, blocks):
+        """Messages of several blocks: [block, message, field]."""
+        starts = np.array([block.start for block in blocks])
+        return cut_sequences(self.session.tokens, self.session.rows, starts, self.context_length)
+
+    def _read_labels(self, block):
+        """(market, window, is it the first of its event) of the scored messages of a block."""
+        places = np.arange(block.start + block.first_scored, block.start + self.context_length) + 1
+        return self.markets[places], self.windows[places], self.is_event_start[places]
+
     def _add_batch(self, bits, blocks, table, past_loss):
         """Adds the scored questions to the table, and all of them to the loss by length of the past."""
         past_loss.add(bits.sum(axis=2))
         for block_bits, block in zip(bits, blocks):
-            places = np.arange(block.start + block.first_scored, block.start + self.context_length) + 1
-            table.add(block_bits[block.first_scored:], self.markets[places], self.windows[places],
-                      self.is_event_start[places])
+            table.add(block_bits[block.first_scored:], *self._read_labels(block))
 
     def measure(self, model, device, precision):
         """Returns (LossTable, PastLoss), in bits."""
@@ -68,9 +76,7 @@ class ValidationDay:
         model.eval()
         for first in range(0, len(self.blocks), self.batch_size):
             blocks = self.blocks[first:first + self.batch_size]
-            starts = np.array([block.start for block in blocks])
-            sequences = cut_sequences(self.session.tokens, self.session.rows, starts, self.context_length)
-            inputs, targets = split_questions(sequences, self.stream_name, device)
+            inputs, targets = split_questions(self._read_sequences(blocks), self.stream_name, device)
             with torch.no_grad(), use_precision(device, precision):
                 losses = model(inputs, targets)
             bits = losses.float().cpu().numpy().astype(np.float64) * NATS_TO_BITS

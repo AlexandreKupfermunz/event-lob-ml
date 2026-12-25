@@ -11,10 +11,12 @@ import numpy as np
 import pyarrow.parquet as pq
 import torch
 
+from src.calendars.contracts import fill_contracts
 from src.ingestion.databento_download import compute_sha256
 from src.tokenizer.fields import FIELD_COLUMNS
 from src.tokenizer.mirror import mirror_tokens
 from src.tokenizer.vocabulary import load_vocabulary, vocabulary_fingerprint
+from src.training.decision_rows import keep_training_decisions
 from src.training.device import use_precision
 from src.training.pretraining_run import MessageSession, build_model, load_file
 from src.training.stream_fields import list_input_fields
@@ -23,9 +25,10 @@ from src.training.vector_file import MIRROR, NORMAL, build_vector_paths, is_comp
 BATCHES_BETWEEN_PRINTS = 200
 
 
-def load_decision_times(path):
-    """Times of all the decisions of a session, whatever the horizon and the width."""
-    return np.unique(pq.read_table(path, columns=["decision_ts_ns"])["decision_ts_ns"].to_numpy())
+def load_decision_times(path, seconds_between_decisions=1):
+    """Times of the decisions of a session, whatever the horizon and the width."""
+    times = np.unique(pq.read_table(path, columns=["decision_ts_ns"])["decision_ts_ns"].to_numpy())
+    return times[keep_training_decisions(times, seconds_between_decisions)]
 
 
 def find_last_messages(message_times, decision_times, context_length):
@@ -92,18 +95,28 @@ class VectorExtraction:
 
     def _describe(self, session_name, kind):
         """Everything that defines the vectors of a file."""
-        return {
+        description = {
             "model": self.model_config, "checkpoint_sha256": self.checkpoint_sha256,
             "vocabulary_sha256": vocabulary_fingerprint(self.vocabulary_path), "session": session_name,
             "kind": kind, "stream": self.settings["stream"], "context": self.settings["context"],
             "precision": self.settings["precision"], "labels_dir": self.config["labels_dir"],
         }
+        if self._find_spacing(session_name) > 1:
+            description["seconds_between_decisions"] = self._find_spacing(session_name)
+        return description
 
     def _load_messages(self, session_name):
         """Returns (tokens of the stream, their times), in memory."""
         session = MessageSession({**self.settings, "vocabulary_path": self.config["vocabulary_path"],
                                   "tokens_dir": self.config["tokens_dir"]}, session_name, self.project_root)
-        return np.asarray(session.tokens)[session.rows], np.asarray(session.times)[session.rows]
+        rows = session.rows.read_all()
+        return np.asarray(session.tokens)[rows], np.asarray(session.times)[rows]
+
+    def _find_spacing(self, session_name):
+        """A training day (the only ones with a mirror) can have one vector every N seconds."""
+        if session_name in self.model_config["mirror_sessions"]:
+            return self.config.get("seconds_between_training_decisions", 1)
+        return 1
 
     def _list_kinds(self, session_name):
         """The mirror is only needed for the training days."""
@@ -124,8 +137,9 @@ class VectorExtraction:
         if len(waiting) == 0:
             return
         tokens, times = self._load_messages(session_name)
-        labels_path = self.project_root / self.config["labels_dir"] / (session_name + ".parquet")
-        decision_times = load_decision_times(labels_path)
+        labels_dir = fill_contracts(self.config["labels_dir"], session_name)
+        labels_path = self.project_root / labels_dir / (session_name + ".parquet")
+        decision_times = load_decision_times(labels_path, self._find_spacing(session_name))
         last_messages = find_last_messages(times, decision_times, self.settings["context"])
         columns = [FIELD_COLUMNS[name] for name in list_input_fields(self.settings["stream"])]
         for kind, paths in waiting:

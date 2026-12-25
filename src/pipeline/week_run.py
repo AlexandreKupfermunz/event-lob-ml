@@ -1,4 +1,4 @@
-"""From the raw files of one week to its tokens: normalization, books, merge, tokens.
+"""From the raw files of one week to its tokens and its features.
 
 Each stage uses the code of the prototype week. A stage that is complete is not done again.
 A stage with a failed check stops the run: the next stages never use its files.
@@ -8,13 +8,16 @@ import time
 
 from src.book import validation_report
 from src.book.book_run import run_sessions
+from src.calendars.macro_calendar import load_calendar
 from src.calendars.weeks import FINAL_TEST
 from src.events import merge_report
 from src.events.merge_run import merge_session
+from src.features.feature_report import build_week_report, find_missing_features, join_window
+from src.features.feature_run import run_session
 from src.normalization import quality_report
 from src.normalization.normalize_run import normalize_file
 from src.pipeline.stage_marker import StageMarker
-from src.pipeline.week_paths import MBO, QUEUE, STATES, WeekPaths
+from src.pipeline.week_paths import FEATURES, MBO, QUEUE, STATES, WeekPaths
 from src.tokenizer.token_run import write_session_tokens
 from src.tokenizer.vocabulary import load_vocabulary, vocabulary_fingerprint
 
@@ -28,23 +31,32 @@ class FailedCheck(Exception):
 class WeekRun:
     """All the stages of one week."""
 
-    def __init__(self, config, week, root, may_overwrite=False, may_open_final_test=False):
+    def __init__(self, config, week, root, may_overwrite=False, may_open_final_test=False, with_tokens=True):
         if week.role == FINAL_TEST and not may_open_final_test:
             raise ValueError("This week is in the final test: it is not opened before phase 11")
         self.config = config
         self.week = week
         self.root = root
         self.may_overwrite = may_overwrite
+        self.with_tokens = with_tokens
         self.paths = WeekPaths(root, config, week)
 
     def run(self):
-        """Every stage, in order."""
+        """Every stage, in order. The calendar is read first: it is quick, and it can stop the run."""
+        self.find_release_times()
         for market, contract in self.week.contracts.items():
             self.normalize(market, contract)
         for contract in self.week.contracts.values():
             self.build_book(contract)
         self.merge()
-        self.write_tokens()
+        if self.with_tokens:
+            self.write_tokens()
+        self.write_features()
+
+    def find_release_times(self):
+        """Times of the major numbers of the week. Stops if nobody has checked this week."""
+        calendar = load_calendar(self.root / self.config["features"]["calendar_path"])
+        return [release.time_ns for release in calendar.major_releases(self.week.sunday)]
 
     def _run_stage(self, name, settings, inputs, outputs, work):
         """Does the work of a stage, except if it is already complete."""
@@ -149,9 +161,7 @@ class WeekRun:
         settings = {
             "vocabulary_path": self.config["vocabulary_path"], "merged_dir": self.paths.merged_folder(),
             "output_dir": folder, "vocabulary_sha256": vocabulary_fingerprint(vocabulary_path),
-            "markets": [{"name": market, "symbol": contract, "merged_name": market.lower(),
-                         "state_dir": self.paths.market_folder(contract, STATES)}
-                        for market, contract in self.week.contracts.items()]}
+            "markets": self.paths.token_markets()}
         outputs = [path for ending in TOKEN_ENDINGS for path in self.paths.session_files(folder, ending)]
 
         def work():
@@ -160,3 +170,34 @@ class WeekRun:
                 print(session_name, "{:,}".format(int(counts["market"].sum()) + 1), "tokens", flush=True)
 
         self._run_stage("tokens_" + version, settings, self._finished_at(["merge"]), outputs, work)
+
+    def write_features(self):
+        """Merged stream and book states -> one row of features per second. No label is used."""
+        settings = dict(self.config["features"])
+        for market in self.paths.token_markets():
+            description = {"name": market["name"], "symbol": market["symbol"], "state_dir": market["state_dir"]}
+            if market["name"] == self.config["features"]["target"]:
+                settings["target"] = description
+            else:
+                settings["other"] = description
+        target_contract = settings["target"]["symbol"]
+        settings["merged_dir"] = self.paths.merged_folder()
+        settings["merged_names"] = {market["symbol"]: market["merged_name"] for market in self.paths.token_markets()}
+        settings["output_dir"] = self.paths.market_folder(target_contract, FEATURES)
+        settings["release_times"] = self.find_release_times()       # a correction of the calendar is seen here
+
+        def work():
+            columns_by_session = {}
+            for session_name in self.week.session_names:
+                columns_by_session[session_name] = run_session(settings, session_name, self.root)
+                print(session_name, "{:,}".format(len(columns_by_session[session_name]["decision_ts_ns"])),
+                      "rows", flush=True)
+            window = settings["check_window"]
+            columns = join_window(columns_by_session, self.week.session_names, window)
+            missing = find_missing_features(columns, settings["largest_missing_share"])
+            problems = ["too many empty values in " + name for name in missing]
+            self._write_report("features_" + target_contract, build_week_report(
+                self.week.name, settings["target"]["name"], self.week.session_names, window, columns), problems)
+
+        self._run_stage("features_" + target_contract, settings, self._finished_at(["merge"]),
+                        self.paths.session_files(settings["output_dir"]), work)

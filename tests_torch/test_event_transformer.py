@@ -10,6 +10,8 @@ torch = pytest.importorskip("torch")
 from src.models.event_transformer import EventTransformer, ModelSettings  # noqa: E402
 from src.tokenizer.fields import FIELD_COLUMNS, FIELD_NAMES  # noqa: E402
 from src.training.sequences import cut_sequences, split_questions  # noqa: E402
+from src.training.stream_rows import StreamRows  # noqa: E402
+from tests_torch.test_pretraining import VOCABULARY  # noqa: E402
 from src.training.stream_fields import MERGED, list_input_fields, list_target_fields  # noqa: E402
 
 INPUT_SIZES = {"action": 6, "side": 4, "spread": 5}
@@ -91,7 +93,9 @@ def test_targets_are_one_message_later():
     """Question t reads message t and must find message t + 1."""
     tokens = np.zeros((10, len(FIELD_NAMES)), dtype=np.uint8)
     tokens[:, FIELD_COLUMNS["action"]] = np.arange(10)
-    rows = np.array([0, 1, 3, 4, 6, 7, 9])
+    tokens[:, FIELD_COLUMNS["market"]] = VOCABULARY.category_id("market", "NQ")
+    tokens[[2, 5, 8], FIELD_COLUMNS["market"]] = VOCABULARY.category_id("market", "ES")
+    rows = StreamRows(tokens, VOCABULARY, "NQ")                   # rows 0, 1, 3, 4, 6, 7 and 9
     sequences = cut_sequences(tokens, rows, np.array([0, 2]), 4)
     inputs, targets = split_questions(sequences, "NQ", "cpu")
     input_column = list_input_fields("NQ").index("action")
@@ -104,7 +108,7 @@ def test_targets_are_one_message_later():
 def test_a_sequence_stays_in_the_session():
     """The last start allowed uses the last message."""
     tokens = np.zeros((10, len(FIELD_NAMES)), dtype=np.uint8)
-    rows = np.arange(10)
+    rows = StreamRows(tokens, VOCABULARY, MERGED)
     assert cut_sequences(tokens, rows, np.array([5]), 4).shape == (1, 5, len(FIELD_NAMES))
     with pytest.raises(ValueError):
         cut_sequences(tokens, rows, np.array([6]), 4)

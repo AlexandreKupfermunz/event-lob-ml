@@ -17,7 +17,9 @@ from src.training import pretraining_run  # noqa: E402
 from src.training.blocks import draw_training_blocks, list_scored_blocks  # noqa: E402
 from src.training.optimizer import find_learning_rate  # noqa: E402
 from src.training.pretraining_results import read_result  # noqa: E402
-from src.training.pretraining_run import Pretraining  # noqa: E402
+from src.training.complete_validation import measure_complete_days, read_complete_days  # noqa: E402
+from src.training.message_validation import ValidationDay  # noqa: E402
+from src.training.pretraining_run import MessageSession, Pretraining  # noqa: E402
 from src.training.sequences import cut_sequences  # noqa: E402
 from src.training.stop_rule import StopRule  # noqa: E402
 
@@ -120,7 +122,7 @@ def test_validation_counts_every_message(config):
     training = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
     day = training.validation_day
     table, _ = day.measure(training.model, "cpu", "float32")
-    rows = day.session.rows[1:]
+    rows = day.session.rows.read_all()[1:]
     starts = find_event_starts(day.session.tokens, VOCABULARY)
     assert table.message_count() == len(rows)
     assert table.message_count(market_name="NQ", messages=EVERY_MESSAGE) == len(rows)
@@ -170,6 +172,85 @@ def test_a_stopped_training_gives_the_same_model(config, monkeypatch):
     assert result["table"].total() == pytest.approx(complete.stop_rule.best_loss)
 
 
+def add_week_settings(config):
+    """The settings of the long trainings: several validation days, more measures, and saves in the middle."""
+    config["validation_days"] = [config.pop("validation"), DAYS[1]]
+    config.update({"validation_blocks_per_day": 3, "measures_per_pass": 4, "steps_between_saves": 2})
+    return config
+
+
+def test_sample_of_several_days(config):
+    """Same number of messages for each day, same blocks each time, and the loss of the complete day is close."""
+    training = Pretraining(add_week_settings(config), "tiny", PROJECT_ROOT, "cpu")
+    sample = training.validation_day
+    table, past_loss = sample.measure(training.model, "cpu", "float32")
+    assert table.message_count() == 2 * 3 * 8              # days, blocks, half a context
+    assert past_loss.counts.tolist() == [6] * 16
+    again = pretraining_run.open_validation(config, PROJECT_ROOT)
+    assert np.array_equal(sample.sequences, again.sequences)
+    # The scored messages of the sample are measured with exactly the same loss in the complete day.
+    session = MessageSession(config, DAYS[2], PROJECT_ROOT)
+    day = ValidationDay(config, session, DAYS[2], "NQ")
+    day.blocks = sample.blocks[:3]
+    sample.blocks = sample.blocks[:3]
+    np.testing.assert_allclose(day.measure(training.model, "cpu", "float32")[0].sums,
+                               sample.measure(training.model, "cpu", "float32")[0].sums, atol=1e-9)
+
+
+def test_a_long_training_loses_only_a_few_steps(config, monkeypatch):
+    """Stopped between two measures: it goes on from the last save, with the same weights and the same history."""
+    add_week_settings(config)
+    complete = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    complete.run()
+    config["checkpoint_dir"] = config["checkpoint_dir"] + "_2"
+    normal_step = Pretraining._train_step
+
+    def step_with_a_stop(self, blocks, progress):
+        if self.step == 11:
+            raise KeyboardInterrupt
+        return normal_step(self, blocks, progress)
+
+    monkeypatch.setattr(Pretraining, "_train_step", step_with_a_stop)
+    with pytest.raises(KeyboardInterrupt):
+        Pretraining(config, "tiny", PROJECT_ROOT, "cpu").run()
+    monkeypatch.setattr(Pretraining, "_train_step", normal_step)
+    second = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    assert second.restore()
+    assert second.step == 10
+    second.run()
+    for name, weights in complete.model.state_dict().items():
+        assert torch.equal(weights, second.model.state_dict()[name])
+    assert len(second.history) == 8                        # 2 passes, 4 measures
+    for name in ["training_bits", "validation_bits", "step"]:
+        assert [measure[name] for measure in second.history] == [measure[name] for measure in complete.history]
+
+
+def test_saves_in_the_middle_change_nothing(config):
+    """The same training with and without them."""
+    first = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    first.run()
+    other = dict(config, checkpoint_dir=config["checkpoint_dir"] + "_2", steps_between_saves=3)
+    second = Pretraining(other, "tiny", PROJECT_ROOT, "cpu")
+    second.run()
+    for name, weights in first.model.state_dict().items():
+        assert torch.equal(weights, second.model.state_dict()[name])
+
+
+def test_complete_measure_of_every_day(config, capsys):
+    """Every message of each day once, with the kept weights. A day is not measured twice."""
+    add_week_settings(config)
+    training = Pretraining(config, "tiny", PROJECT_ROOT, "cpu")
+    training.run()
+    measure_complete_days(config, "tiny", PROJECT_ROOT, "cpu")
+    tables = read_complete_days(config, "tiny", PROJECT_ROOT)
+    assert list(tables) == config["validation_days"]
+    for day_name, table in tables.items():
+        assert table.message_count() == len(MessageSession(config, day_name, PROJECT_ROOT).rows) - 1
+    capsys.readouterr()
+    measure_complete_days(config, "tiny", PROJECT_ROOT, "cpu")
+    assert capsys.readouterr().out == ""
+
+
 def test_other_settings_are_refused(config):
     """Never go on with a save made with other settings."""
     config["most_passes"] = 1
@@ -196,7 +277,7 @@ def test_a_sequence_never_crosses_two_sessions(config):
     for session_number, start in blocks:
         session = training.sessions[session_number]
         sequence = cut_sequences(session.tokens, session.rows, np.array([start]), context)[0]
-        rows = session.rows[start:start + context + 1]
+        rows = session.rows.read_all()[start:start + context + 1]
         assert len(rows) == context + 1
         assert np.array_equal(sequence, session.tokens[rows])
         # Row 0 is [SESSION_START]: it can only be the first message of a sequence.
