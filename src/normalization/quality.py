@@ -13,15 +13,25 @@ HOURS_PER_SESSION = 23
 IDENTITY_FIELDS = ["sequence", "ts_event", "order_id", "price", "size", "action", "side", "flags"]
 
 
+def is_filled_between(rows, first_row, second_row):
+    """True if the order of these two messages is filled between them."""
+    between = rows[first_row + 1:second_row]
+    is_fill = (between["action"] == b"F") & (between["order_id"] == rows["order_id"][first_row])
+    return bool(is_fill.any())
+
+
 def count_duplicates(rows):
     """Counts the order messages (A, C, M) that are an exact copy of another one.
 
     Fills are excluded: one order can be filled twice for the same size in one packet.
     Snapshots are excluded too: they repeat old orders on purpose.
+    An iceberg can be reloaded twice in one packet: M, then a new fill, then exactly the same M.
+    The fill between the two shows that they are two real messages.
     """
     is_order = np.isin(rows["action"], [b"A", b"C", b"M"])
     is_real = (rows["flags"] & mbo_schema.FLAG_SNAPSHOT) == 0
-    selected = rows[is_order & is_real]
+    row_numbers = np.flatnonzero(is_order & is_real)
+    selected = rows[row_numbers]
     if len(selected) < 2:
         return 0
     # A copy has the same packet and the same order, so sorting puts copies side by side.
@@ -31,7 +41,12 @@ def count_duplicates(rows):
     for field in IDENTITY_FIELDS:
         values = selected[field][order]
         is_copy = is_copy & (values[1:] == values[:-1])
-    return int(is_copy.sum())
+    copy_count = 0
+    for place in np.flatnonzero(is_copy):
+        # The sorting keeps the order of the file for two equal messages.
+        if not is_filled_between(rows, row_numbers[order[place]], row_numbers[order[place + 1]]):
+            copy_count = copy_count + 1
+    return copy_count
 
 
 def explain_fills(rows):

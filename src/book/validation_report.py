@@ -52,11 +52,13 @@ def build_snapshot_lines(results):
     """Table 1: our book against the daily snapshots."""
     lines = ["## Equality with the 00:00 UTC snapshots", ""]
     lines.append("Every price level, every order, every size, in queue order.")
+    lines.append("Old place: same orders and sizes, but the snapshot left an iceberg at its place from")
+    lines.append("before its reload. The fills prove that it went to the back. We keep our queue.")
     lines.append("")
-    lines.extend(format_header("Time (New York)", ["Orders", "Levels", "Different levels"]))
+    lines.extend(format_header("Time (New York)", ["Orders", "Levels", "Different levels", "Old place"]))
     for result in results:
-        for ts_ns, orders, levels, different in result.checks.snapshots:
-            lines.append(format_row(format_new_york_time(ts_ns), [orders, levels, different]))
+        for ts_ns, orders, levels, different, old_place in result.checks.snapshots:
+            lines.append(format_row(format_new_york_time(ts_ns), [orders, levels, different, old_place]))
     return lines
 
 

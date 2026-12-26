@@ -66,6 +66,7 @@ def small_week(tmp_path, monkeypatch):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text((PROJECT_ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
     config = yaml.safe_load((PROJECT_ROOT / "configs/pipeline.yaml").read_text(encoding="utf-8"))
+    config["vocabulary_path"] = VOCABULARY                  # the tests do not wait for the real vocabulary
     config["features"]["largest_missing_share"] = 1.0       # 84 messages per day are not enough for the features
     week = find_week(WEEKS, "2025-03-23")
     for contract in week.contracts.values():
@@ -225,3 +226,14 @@ def test_the_tokens_can_wait(small_week, capsys):
     assert not (root / "data/tokens").exists()
     WeekRun(config, week, root).run()
     assert list_starts(capsys) == ["tokens_v1"]
+
+
+def test_a_missing_vocabulary_stops_before_any_work(small_week, capsys):
+    """Without tokens, the vocabulary is not needed."""
+    config, week, root = small_week
+    (root / VOCABULARY).unlink()
+    with pytest.raises(FileNotFoundError, match="vocabulary is missing"):
+        WeekRun(config, week, root).run()
+    assert list_starts(capsys) == []
+    WeekRun(config, week, root, with_tokens=False).run()
+    assert "merge" in list_starts(capsys)

@@ -133,6 +133,36 @@ def test_snapshot_is_compared_before_it_clears_the_book(monkeypatch):
     assert [snapshot[3] for snapshot in checks.snapshots] == [0, 1]
 
 
+def replay_with_snapshot(monkeypatch, last_snapshot, observers_list):
+    """Order 1 (size 5) is filled and reloaded at size 5 before the last snapshot."""
+    first = [("R", "N", None, 0, 0), ("A", "B", 100, 5, 1), ("A", "B", 100, 2, 2), ("A", "B", 100, 3, 3)]
+    reload = [("T", "A", 100, 5, 9), ("F", "B", 100, 5, 1), ("M", "B", 100, 5, 1)]
+    events = [make_event(first, 0, True), make_event(reload, 4), make_event(last_snapshot, 7, True)]
+    monkeypatch.setattr("src.book.messages.read_events", lambda path, block_rows: iter(events))
+    replay = BookReplay(DEPTH, 10)
+    checks = replay.run_session("unused", observers_list)
+    return replay, checks
+
+
+def test_snapshot_with_the_old_place_of_a_reloaded_iceberg(monkeypatch):
+    """The snapshot leaves order 1 at the front. It is counted apart, and our queue is kept."""
+    snapshot = [("R", "N", None, 0, 0), ("A", "B", 100, 5, 1), ("A", "B", 100, 2, 2), ("A", "B", 100, 3, 3)]
+    replay, checks = replay_with_snapshot(monkeypatch, snapshot, [])
+    assert checks.snapshots[-1][3:] == (0, 1)
+    assert checks.problems(0, 10**18) == []
+    assert replay.book.export_queues()[("B", 100)] == [(2, 2), (3, 3), (1, 5)]
+
+
+def test_a_reloaded_iceberg_does_not_hide_a_real_difference(monkeypatch):
+    """Orders 2 and 3 are swapped, or a size is wrong: still a failed check."""
+    swapped = [("R", "N", None, 0, 0), ("A", "B", 100, 5, 1), ("A", "B", 100, 3, 3), ("A", "B", 100, 2, 2)]
+    wrong_size = [("R", "N", None, 0, 0), ("A", "B", 100, 4, 1), ("A", "B", 100, 2, 2), ("A", "B", 100, 3, 3)]
+    for snapshot in [swapped, wrong_size]:
+        replay, checks = replay_with_snapshot(monkeypatch, snapshot, [])
+        assert checks.snapshots[-1][3:] == (1, 0)
+        assert checks.problems(0, 10**18) == ["snapshot with 1 different levels"]
+
+
 def test_output_files(tmp_path):
     """One state row per visible change. The queue place is read before the event."""
     book = make_book()

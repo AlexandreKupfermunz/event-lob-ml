@@ -133,6 +133,17 @@ def test_result_does_not_depend_on_block_size(tmp_path):
     assert one_block[0].counts["duplicates"] == 1
 
 
+def test_an_iceberg_reloaded_twice_is_not_a_copy():
+    """Seen on 2025-07-09 at 10:00:00 (ES): the same M twice in one packet, with a fill between them."""
+    reload = (b"M", b"B", 1, 100.0, 1, LAST, 2)
+    fill = (b"F", b"B", 1, 100.0, 1, 0, 2)
+    other_fill = (b"F", b"B", 7, 100.0, 1, 0, 2)
+    for between, expected in [(fill, 0), (other_fill, 1)]:
+        rows = make_rows([reload, (b"T", b"A", 9, 100.0, 1, 0, 2), between, reload])
+        rows["ts_event"] = rows["ts_event"][0]
+        assert quality.count_duplicates(rows) == expected
+
+
 def test_fill_volume_is_explained():
     """Three trades of 2 contracts: normal, aggressor already in the book, auction."""
     rows = make_rows([

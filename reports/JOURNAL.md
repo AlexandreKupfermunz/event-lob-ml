@@ -1465,3 +1465,78 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - The days start at 18:00 New York in summer time too (22:00 UTC).
 - London opens at 4:00 in New York this week, not at 3:00: the messages double at 4:00. This was expected (US and European clocks).
 - So the code works on a June contract, in summer time, with a good Sunday. The 6 other training weeks can be bought.
+
+## 2026-12-25: Correction of the credits left
+
+- **The Billing page shows $41.55 of credits left, not $84.03.** Alexandre had already spent about $42.50 on this account before the project. The script counts only the batch jobs of the account and the files of the repo, so it could not see this money. Every "credits left" written before in this journal is about $42.50 too high.
+- `configs/budget.yaml`: the credits of the project are now $82.52 (41.55 left + 40.97 spent).
+- Left to pay after the credits, taxes not included: $41.91 for the 6 training weeks, $43.12 for the validation, $71.72 for the final test. **Total: $156.75, and not $114.27.**
+- **Decision (Alexandre, 2026-12-25): all the weeks are kept, and he pays the difference.** The other choice was to remove 2025-05-11 and 2025-10-05 ($132.12).
+- The personal limit of the script is now $158, so $240.52 for the whole project. Each purchase still waits for "yes".
+- Databento (docs read on 2026-12-25): the credits are used first, then the card of the account is billed for the month. The documentation does not mention a way to buy credits in advance. A monthly limit can be set on the Billing page.
+
+## 2026-12-25: Several weeks, step 8, the 6 other training weeks are bought
+
+- 2025-05-11, 2025-07-06, 2025-08-17, 2025-10-05, 2025-11-30 and 2026-03-01: $83.46, billed as shown. **The 9 training weeks are on the disk.**
+- Total spent by the project: $124.42. To pay after the credits: $41.90, taxes not included.
+- The 24 new files have the size and the sha256 of the MANIFEST. They are not built yet.
+- Left to buy: validation $43.12, final test $71.72.
+
+### Week of 2025-05-11 built, then a false alarm on the week of 2025-07-06
+- 2025-05-11: 12.6 minutes, no failed check, **10 snapshots out of 10 are equal**, 0 FIFO error without explanation. CPI of 2025-05-13: 21.2 times the usual minute for NQ, 15.0 for ES. Good.
+- On 2025-05-15 at 8:30, the activity also jumps (10.6 and 8.2 times), without any NFP, CPI or FOMC. The calendar has only three types, by decision, so the features do not know this jump.
+- 2025-07-06 stopped at the normalization of ES: "duplicates: 1" on 2025-07-09.
+- **It was not a duplicate.** At 10:00:00 New York, an iceberg was filled and reloaded twice in the same packet, by two different aggressors. The two `M` are exactly the same (time, sequence, price, size), but there is a fill of this order between them.
+- **The check was wrong, not the data.** Now, two equal messages are a copy only if the order is not filled between them. A true copy is still found (tested). 1 more test: 261 expected on the Mac.
+- The normalization alone was run with the corrected check on ES of 2025-07-06 and on both markets of the 4 weeks after it (Linux): no problem on any day. In the week of 2026-03-01, the messages of the broken Sunday are ignored: 706,595 for NQ and 382,999 for ES.
+- The check looks at one block of the file at a time. The weeks already built had 0 duplicate with the old check, which was stricter, so they do not change.
+
+### Second stop of the week of 2025-07-06: the snapshot was wrong, not the book
+- The ES book stopped: "snapshot with 1 different levels", snapshot of 2025-07-07 20:00 New York. One bid level out of 1,392 (6,265.00). Same 17 orders, same sizes, but one order of 1 contract was first in the snapshot and 5th in our book.
+- This order is an iceberg. At 19:25:04 it was filled for 1 and reloaded at 1. The size shown does not grow, so the snapshot left it at its old place. We send it to the back.
+- **The market says who is right.** At 20:06:28 three sell orders of the same event took this level, one after the other. The last one filled our iceberg, after the 3 orders that the snapshot puts behind it.
+- Separate code, ES session 2025-07-08 after the snapshot (7.7 million messages, 1,958 reloads at the same size): 1,484 FIFO errors with the rule of the snapshot, 18 with ours (known limit of the double reloads).
+- New rule of the check: a level is counted apart ("Old place" in the report) only if the orders and the sizes are the same, and if the queues are equal without the icebergs reloaded at the same size. Everything else still stops the program. 2 more tests: 263 expected on the Mac.
+- For these levels the replay now keeps our queue. Before, the book took the wrong queue of the snapshot. The weeks already built had no different level, so they do not change.
+- To avoid a new stop, the books of the next weeks were replayed in advance with the real code (Linux, nothing written in the repo): ES of 2025-07-06, and both markets of 2025-08-17, 2025-10-05, 2025-11-30 and 2026-03-01. 45 sessions, no failed check. The same case appears once in 2 other weeks of ES (snapshots at the start of the sessions 2025-08-19 and 2025-10-08), never for NQ.
+
+## 2026-12-26: Several weeks, step 8, the 9 training weeks are built
+
+- Run on the Mac: 2025-07-06 (end), 2025-08-17, 2025-10-05, 2025-11-30 and 2026-03-01 in about 74 minutes. No failed check.
+- Books of these 5 weeks: 48 daily snapshots compared, 0 real difference, 3 levels with an old place (ES, one in each of 3 snapshots). 0 FIFO error without explanation in 18.4 million tests. 1,046 errors after two icebergs in the same event: the known limit.
+- NFP of 2026-03-06 at 8:30: 6.8 times the usual minute for NQ, 8.8 for ES. Good for both markets. The jump is smaller than in 2025 mostly because the usual minute has many more messages.
+- **Separate code** (no `src/`):
+  - Merged files of 6 weeks (30 sessions, 887,488,669 rows): exactly the NQ and ES messages, and the time never goes back. 82,800 different seconds of features in each session.
+  - Plain replay of the first million messages of a Monday, NQ and ES, for the 6 weeks (NQ of 2025-07-06 not done): 5,500 book states and about 96,000 places in the queue, 0 difference.
+  - Session of 2025-07-08 of ES, with the wrong queue of the snapshot on purpose: only the level of the iceberg is different. So the files do keep our queue.
+- The first version of this control gave 45% of differences: it did not count the queue in front of a new order. The mistake was in the control, not in the files.
+- The 9 training weeks have 1,323,403,582 messages in the merged files.
+- `configs/pipeline.yaml` now uses the vocabulary `v2`. It must be computed before any new token.
+- The prototype week was built by the old scripts. To write its tokens `v2`, it is built again with `run_week.py 2025-02-02 --overwrite`. The new command gave the same files, byte for byte (step 2), before the correction of the snapshots, which changes nothing for this week (0 different level).
+
+### Separate checks, before the real `v2` exists
+- The prototype week was started again before the real vocabulary was computed. The run stopped at the tokens, because `vocabulary_v2.json` is missing. Nothing is lost: normalization, books and merge are complete.
+- **The rebuilt files of the prototype week are the same as the old ones** (sha256): the 10 files of book states, the 5 merged files, and 8 files of queue positions out of 10. The 2 other ones (NQ, 02-03 and 02-04) were replaced before their sha256 was read, but the merged files contain their values and are equal. The features are not rebuilt yet.
+- **Vocabulary** (separate code, no `src/`): the raw values of the 45 sessions are counted again, 1,323,403,582 messages. The same code finds v1 and `v2_draft` again, 19 tables out of 19 each.
+- Expected content of `v2`, written before the real file. Against v1: NQ size, new bound 7. Time since the last message, new bound 0.5 s. Time since the last message of the same market, new bound 1 s. Orders ahead, new bounds 15 (NQ) and 75 (ES). NQ mid move: the bounds of 2 ticks are removed. The 13 other tables do not change.
+- **Shape of the day** (separate code): the draft is found again exactly, for both markets. The shape of the 9 weeks is computed too, to be compared with the real one.
+- Linux check: 257 passed, 2 skipped, 4 failed because of an old scikit-learn (known). 263 tests expected on the Mac.
+
+## 2026-12-26: Several weeks, step 8, real `v2` of the vocabulary, the labels and the tokens
+
+- Run on the Mac: vocabulary 346 seconds, labels 71 seconds, tokens about 7 minutes for the 9 weeks (33 GB). 1,323,403,627 tokens, 45 of them are `[SESSION_START]`.
+
+### Checks with separate code (no `src/`)
+- **Vocabulary**: 19 tables out of 19 are equal, on the 9 training weeks and their 45 sessions only. The real file is also the one written in this journal before it existed.
+- **Tokens: 0 difference.** The 18 fields of every message of the 45 sessions are computed again from the merged files and the book states, then compared with the token files. The times are equal too.
+- **Shape of the day**: equal for both markets. **Labels**: 13,500 random labels (150 per market and session) without any difference: barrier, label, exit time, move and spread.
+- **Prototype week**: the 5 files of features built again are the same as the old ones (sha256), like the books and the merged files. So the inputs of phases 6 to 10 did not change.
+- The first version of the control of the tokens gave 144 differences in one session. The mistake was in the control: the code for "no value" became 0 in a column of 32 bits, before the first book.
+
+### Seen in the labels
+- NQ, 1 min, width 0.75, whole session: between 23% and 27% of "neither" in each of the 9 weeks. The balance of the labels is stable. Break-even at 10:30-16:00: 58.0% at 1 min, 69.5% at 10 s.
+- With the shape of the day, the expected move is right in the training weeks (1.02 at 09:30-10:30, 1.01 at 10:30-16:00 for NQ). These weeks fitted the shape, so the honest check is on the validation weeks.
+- **From 16:00 to 17:00 the shape makes it worse**: 1.32 with it, 1.06 without it (NQ). The cause was not searched. The main tests end at 16:00.
+
+### Correction of `run_week.py`
+- The run now stops before any work if the vocabulary is missing. Before, it stopped after 15 minutes. 1 more test: 264 expected on the Mac.

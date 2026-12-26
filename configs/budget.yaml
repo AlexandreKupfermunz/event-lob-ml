@@ -1,5 +1,7 @@
 # Money of the project (journal, 2026-12-20). Used by download_week.py and estimate_weeks.py.
 
-credits_usd: 125              # free credits of Databento, valid 6 months: until about June 2027
-# Raised from 100 on 2026-12-25 (journal): the exact price of the 13 weeks is 114.27 above the credits.
-personal_budget_usd: 115      # never more, even with an option. Taxes are not included
+# Databento gave 125. About 42.48 was spent on the account outside this project, and the script cannot see it.
+# On 2026-12-25 the Billing page showed 41.55 left, after 40.97 spent by the project: 41.55 + 40.97 = 82.52.
+credits_usd: 82.52            # credits for this project, valid 6 months: until about June 2027
+# Decision of 2026-12-25 (journal): all the weeks are kept. Left to pay after the credits: 156.75.
+personal_budget_usd: 158      # never more, even with an option. Taxes are not included

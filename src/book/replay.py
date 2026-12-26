@@ -17,6 +17,7 @@ class BookReplay:
         self.depth = depth
         self.block_rows = block_rows
         self.reloaded_together = set()
+        self.reloaded_same_size = set()
 
     def run_session(self, path, observers):
         """Replays one file and returns its BookChecks.
@@ -24,7 +25,7 @@ class BookReplay:
         observers: objects with `before_event(book, event)` and
         `after_event(book, event, flow)`. They read the book, they must not change it.
         """
-        checks = BookChecks(self.reloaded_together)
+        checks = BookChecks(self.reloaded_together, self.reloaded_same_size)
         depth_at_start = self._total_depth()
         volumes = [0, 0]
         for event in messages.read_events(path, self.block_rows):
@@ -63,13 +64,21 @@ class BookReplay:
         return flow
 
     def _apply_snapshot(self, event, checks):
-        """A snapshot: our book is copied BEFORE the R of the snapshot empties it."""
+        """A snapshot: our book is copied BEFORE the R of the snapshot empties it.
+
+        Where the snapshot shows a reloaded iceberg at its old place, we keep our queue.
+        """
         our_queues = self.book.export_queues()
         flow = event_flow.apply_event(self.book, event, self.depth)
         for event_index, text in flow.errors:
             checks.note("impossible_messages", event_index)
         if len(our_queues) > 0:
-            checks.check_snapshot(event[0].ts_ns, our_queues, self.book.export_queues())
+            old_place_levels = checks.check_snapshot(event[0].ts_ns, our_queues, self.book.export_queues())
+            for side, price in old_place_levels:
+                order_ids = []
+                for order_id, size in our_queues[(side, price)]:
+                    order_ids.append(order_id)
+                self.book.reorder_queue(side, price, order_ids)
 
     def _total_depth(self):
         """Contracts in the whole book: (bids, asks)."""

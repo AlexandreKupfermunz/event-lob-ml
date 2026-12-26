@@ -7,7 +7,7 @@ interim_dir: data/interim/CME
 tokens_dir: data/tokens/CME
 reports_dir: reports/weeks
 
-vocabulary_path: configs/tokenizer/vocabulary_v1.json
+vocabulary_path: configs/tokenizer/vocabulary_v2.json
 
 normalization:
   chunk_rows: 1000000         # rows read at once

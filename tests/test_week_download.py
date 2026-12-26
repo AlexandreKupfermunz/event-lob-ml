@@ -168,6 +168,15 @@ def test_only_yes_buys(tmp_path, monkeypatch, capsys, answer, job_count):
     spec.loader.exec_module(script)
     client = FakeDatabento()
     monkeypatch.setattr(script, "RAW_ROOT", tmp_path)
+    normal_load = script.load_yaml
+    budget = {"credits_usd": 125, "personal_budget_usd": 100}       # fixed here: the real budget can change
+
+    def load_with_fixed_budget(name):
+        if name == "budget.yaml":
+            return budget
+        return normal_load(name)
+
+    monkeypatch.setattr(script, "load_yaml", load_with_fixed_budget)
     monkeypatch.setattr("builtins.input", lambda text: answer)
     script.run(WEEK, False, client)
     text = capsys.readouterr().out

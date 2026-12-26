@@ -58,7 +58,11 @@ def main():
         sys.exit(1)
     releases = load_calendar(CALENDAR_PATH).major_releases(week.sunday)
     paths = WeekPaths(PROJECT_ROOT, load_yaml("pipeline.yaml"), week)
-    measures = [(release, measure_release(paths, release)) for release in releases]
+    try:
+        measures = [(release, measure_release(paths, release)) for release in releases]
+    except FileNotFoundError as error:
+        print("This week is not built yet, run run_week.py first. Missing:", error)
+        sys.exit(1)
     text, problems = build_report(week, measures)
     report_path = paths.report("macro_releases")
     report_path.parent.mkdir(parents=True, exist_ok=True)

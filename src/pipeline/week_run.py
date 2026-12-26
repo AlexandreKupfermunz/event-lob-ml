@@ -42,8 +42,10 @@ class WeekRun:
         self.paths = WeekPaths(root, config, week)
 
     def run(self):
-        """Every stage, in order. The calendar is read first: it is quick, and it can stop the run."""
+        """Every stage, in order. The calendar and the vocabulary come first: quick, and they can stop the run."""
         self.find_release_times()
+        if self.with_tokens:
+            self.check_vocabulary()
         for market, contract in self.week.contracts.items():
             self.normalize(market, contract)
         for contract in self.week.contracts.values():
@@ -52,6 +54,13 @@ class WeekRun:
         if self.with_tokens:
             self.write_tokens()
         self.write_features()
+
+    def check_vocabulary(self):
+        """Stops before any work if the vocabulary is missing. The tokens come only after the long stages."""
+        path = self.root / self.config["vocabulary_path"]
+        if not path.exists():
+            raise FileNotFoundError("The vocabulary is missing: " + str(path)
+                                    + ". Run scripts/fit_vocabulary.py first, or add --no-tokens.")
 
     def find_release_times(self):
         """Times of the major numbers of the week. Stops if nobody has checked this week."""

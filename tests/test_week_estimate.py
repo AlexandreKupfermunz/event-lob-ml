@@ -13,7 +13,7 @@ from src.ingestion.week_estimate import build_report, estimate_week, list_weeks_
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = yaml.safe_load((PROJECT_ROOT / "configs/downloads/full_period_weeks.yaml").read_text(encoding="utf-8"))
 CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/weeks.yaml").read_text(encoding="utf-8")))
-CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/budget.yaml").read_text(encoding="utf-8")))
+CONFIG.update({"credits_usd": 125, "personal_budget_usd": 100})       # fixed here: the real budget can change
 CONFIG.update(yaml.safe_load((PROJECT_ROOT / "configs/known_data_problems.yaml").read_text(encoding="utf-8")))
 WEEKS = CONFIG["weeks"][1:]           # without the prototype week
 

@@ -68,6 +68,27 @@ def find_moved_orders(book, event, fills):
     return moved
 
 
+def is_only_reload_order(our_queue, snapshot_queue, reloaded_same_size):
+    """Tells if two different queues differ only by the place of icebergs reloaded at the same size.
+
+    The orders and the sizes must be the same. Without these icebergs, the two queues must be
+    equal. Any other difference is a real problem.
+    """
+    if our_queue is None or snapshot_queue is None:
+        return False
+    if sorted(our_queue) != sorted(snapshot_queue):
+        return False
+    our_others = []
+    for order_id, size in our_queue:
+        if order_id not in reloaded_same_size:
+            our_others.append(order_id)
+    snapshot_others = []
+    for order_id, size in snapshot_queue:
+        if order_id not in reloaded_same_size:
+            snapshot_others.append(order_id)
+    return our_others == snapshot_others
+
+
 class CrossedPeriod:
     """A stretch of time with a crossed book."""
 
@@ -85,17 +106,25 @@ class BookChecks:
     """Counters of one session.
 
     reloaded_together: ids of the icebergs that were reloaded in the same event as another
-    one, at the same price. Their order in the queue is not known. The set is shared between
-    the sessions of one market.
+    one, at the same price. Their order in the queue is not known.
+    reloaded_same_size: ids of the icebergs whose reload did not show a larger size. CME sends
+    them to the back of the queue (the fills prove it), but the daily snapshot of Databento
+    leaves them at their old place.
+    The two sets are shared between the sessions of one market.
     """
 
-    def __init__(self, reloaded_together):
+    def __init__(self, reloaded_together, reloaded_same_size=None):
         self.reloaded_together = reloaded_together
+        if reloaded_same_size is None:
+            self.reloaded_same_size = set()
+        else:
+            self.reloaded_same_size = reloaded_same_size
         self.counts = collections.Counter()
         self.examples = collections.defaultdict(list)
         self.crossed_periods = []
         self.open_period = None
-        self.snapshots = []           # (ts_ns, orders, levels, number of different levels)
+        # (ts_ns, orders, levels, different levels, levels with an old place of an iceberg)
+        self.snapshots = []
 
     def note(self, name, event_index):
         """Counts a case and keeps the first examples."""
@@ -130,6 +159,8 @@ class BookChecks:
                     size_left = order.size - fills[message.order_id][2]
                     if message.size > size_left:
                         reloads[message.price].append(message.order_id)
+                        if message.size <= order.size:
+                            self.reloaded_same_size.add(message.order_id)
         for order_ids in reloads.values():
             if len(order_ids) > 1:
                 self.counts["double_reloads"] += 1
@@ -218,15 +249,26 @@ class BookChecks:
         self.open_period = None
 
     def check_snapshot(self, ts_ns, our_queues, snapshot_queues):
-        """Compares our book with a daily snapshot: every level, every order, in queue order."""
+        """Compares our book with a daily snapshot: every level, every order, in queue order.
+
+        Returns the levels (side, price) where only the snapshot is wrong: it left a reloaded
+        iceberg at its old place. They are counted apart and they are not a failed check.
+        """
         prices = set(our_queues) | set(snapshot_queues)
         different_levels = 0
+        old_place_levels = []
         order_count = 0
         for key in prices:
             order_count += len(snapshot_queues.get(key, []))
-            if our_queues.get(key) != snapshot_queues.get(key):
-                different_levels += 1
-        self.snapshots.append((ts_ns, order_count, len(prices), different_levels))
+            our_queue = our_queues.get(key)
+            snapshot_queue = snapshot_queues.get(key)
+            if our_queue != snapshot_queue:
+                if is_only_reload_order(our_queue, snapshot_queue, self.reloaded_same_size):
+                    old_place_levels.append(key)
+                else:
+                    different_levels += 1
+        self.snapshots.append((ts_ns, order_count, len(prices), different_levels, len(old_place_levels)))
+        return old_place_levels
 
     def problems(self, open_ns, close_ns):
         """Lists the failed checks. An empty list means that the session is clean."""

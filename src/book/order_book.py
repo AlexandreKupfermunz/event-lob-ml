@@ -211,6 +211,16 @@ class OrderBook:
             contracts_ahead += other.size
         return orders_ahead, contracts_ahead
 
+    def reorder_queue(self, side, price, order_ids):
+        """Gives a new order to the queue of one price. The orders must be the same."""
+        level = self.get_side(side).levels[price]
+        if len(order_ids) != len(level.queue) or set(order_ids) != set(level.queue):
+            raise BookError("Not the same orders at price " + str(price))
+        new_queue = {}
+        for order_id in order_ids:
+            new_queue[order_id] = level.queue[order_id]
+        level.queue = new_queue
+
     def export_queues(self):
         """Copies the book: {(side, price): [(order_id, size), ...]}, front of the queue first."""
         queues = {}
