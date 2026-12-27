@@ -1,0 +1,41 @@
+# Same-day learning test on the 2 validation weeks, NQ alone. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-27). Do not change them after a result.
+
+vocabulary_path: configs/tokenizer/vocabulary_v2.json
+tokens_dir: data/tokens/CME/{contracts}/v2
+start_path: data/checkpoints/weeks/nq_2passes/medium/best.pt
+checkpoint_dir: data/checkpoints/same_day
+measures_dir: data/measures/same_day
+report_path: reports/same_day_learning.md
+
+stream: NQ
+context: 2048
+chained_heads: true
+
+# Time. A slot = 30 minutes. The model learns a slot when it is over.
+slot_minutes: 30
+measure_from: "09:30"
+measure_until: "16:00"
+
+# Learning.
+sequences_per_step: 8
+precision: bfloat16
+weight_decay: 0.01
+largest_gradient: 1.0
+warm_up_steps: 100                   # then the learning rate does not change any more
+seed: 1
+seconds_between_saves: 240
+
+# Tried on the week of the settings only. Each version keeps its own best one.
+learning_rates: [0.0001, 0.0003]
+passes: [1, 2]
+
+settings_week: "2026-04-19"
+measure_week: "2026-06-07"
+
+# Used by the report only.
+smallest_gain_bits: 0.01
+noise_bits: 0.003
+block_minutes: 15
+draw_count: 10000
+draw_seed: 1

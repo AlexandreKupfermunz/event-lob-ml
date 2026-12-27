@@ -15,6 +15,7 @@ import yaml
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.calendars.weeks import expand_training_weeks  # noqa: E402
 from src.training.device import PRECISIONS, choose_device  # noqa: E402
 from src.training.memory_check import learn_by_heart  # noqa: E402
 
@@ -25,7 +26,7 @@ def main():
         print(__doc__)
         sys.exit(1)
     with open(sys.argv[1], "r", encoding="utf-8") as handle:
-        config = yaml.safe_load(handle)
+        config = expand_training_weeks(yaml.safe_load(handle))
     device = choose_device()
     largest_bits = config["memory_check"]["largest_bits"]
     print("Device:", device)

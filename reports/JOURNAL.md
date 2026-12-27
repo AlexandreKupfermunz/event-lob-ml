@@ -1540,3 +1540,161 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 
 ### Correction of `run_week.py`
 - The run now stops before any work if the vocabulary is missing. Before, it stopped after 15 minutes. 1 more test: 264 expected on the Mac.
+
+## 2026-12-26: Several weeks, step 8, the 2 validation weeks are bought and built
+
+- 2026-04-19 and 2026-06-07 (NQM6, ESM6), approved by Alexandre: $43.12, the price shown. Total spent by the project: $167.54. To pay after the credits: $85.02, taxes not included. Left to buy: the final test, $71.72, only before phase 11.
+- `run_week.py` on the Mac: 19.4 and 30.3 minutes, no failed check. 271,466,123 NQ messages and 184,046,032 ES messages in the merged files.
+- **Books: 16 daily snapshots out of 16 are equal**, order by order. 0 FIFO error without explanation in 8.2 million tests. 402 errors after two icebergs in the same event: the known limit.
+- **CPI of 2026-06-10 at 8:30**: 9.3 times the usual minute for NQ, 7.5 for ES. Good for both markets.
+- On 2026-06-11 at 8:30, the activity also jumps (6.4 and 6.1 times), without any NFP, CPI or FOMC. The features do not know this jump, by decision (three types only).
+
+### Checks with separate code (no `src/`)
+- Start of each week, from the raw files: none of the messages before Monday 00:00 UTC has the snapshot flag, so the Sunday was really broken. The first messages of Monday (191,000 to 615,000 per file) are equal to the raw files.
+- Plain replay of these messages: 6,000 book states with their 10 levels, and 80,000 places in the queue, 0 difference.
+- **Tokens: 0 difference** on the 18 fields of the 455,512,155 messages, and on the times.
+- **Labels**: 6,000 random labels, 0 difference. The files use exactly the shape of the day of the 9 training weeks, which did not change.
+
+### Honest check of the shape of the day (weeks that did not fit it)
+- Real move / expected move at 1 min, NQ: 1.05 at 09:30-10:30 (1.28 without the shape), 1.03 at 10:30-16:00 (1.01 without). ES: 1.01 and 1.05. So the barriers have the right size in the main tests.
+- From 16:00 to 17:00: 1.15 with the shape, 0.86 without it (NQ).
+
+### Before the long training
+- The configs with 2 and 4 passes find their 45 training sessions and their 10 validation sessions, with the vocabulary `v2`. No session is in both.
+- `check_memory.py` could not read a config with weeks. Corrected.
+- Order: check by heart (about 1 minute), 2 passes, then 4 passes. The rule of the choice does not change: 4 passes only if they win at least 0.05 bit on the 10 days.
+
+## 2026-12-26: Goal of the project, and new ideas for phases 9 and 10 (no result, no code yet)
+
+### Goal, in the words of Alexandre
+- A large pre-training, then continual learning, so that the model learns on the same day what the algorithms of the large institutions do. Then predict a sequence like an LLM, turn it into probabilities of the price move, and trade above a threshold.
+- Not proven: that these habits last long enough, that they predict the price, and that the gain is above the costs.
+
+### Approved by Alexandre
+1. **The same-day learning test comes first**, before the fine-tuning. Its detailed rules are to be approved before the code.
+2. **Write the future like an LLM, one word = one price step.** The transformer still reads every message. A step = a quarter of the barrier, up or down, with the time it took. Four steps more on one side = barrier touched. Many futures are drawn, then counted. Only this kind of word is tested: not one word per message, not one word per second.
+
+- Why not one word per message: 10 s at the open is about 8,900 messages, and small errors add up. Why not one second: it is a human clock.
+- About 16 steps to touch a barrier, computed for a random walk. To be measured.
+
+### Measured: how much past the model sees (NQ, 9 training weeks, medians)
+
+| | 09:30-10:30 | 10:30-16:00 |
+|---|---|---|
+| Past covered by 2048 messages | 2.4 s | 5.0 s |
+| Messages in 10 s | 8,865 | 4,116 |
+| Messages in 15 s | 13,354 | 6,210 |
+| Past covered with the 240 summaries | 47 s | 101 s |
+
+- At 09:30-10:30, 2048 messages cover 10 s in only 0.1% of the decisions. The summaries cover 15 s in 99.9% of them.
+- Alexandre thinks that 10 to 15 s of past are the minimum to predict 10 s. Plausible, not proven.
+
+### Same-day learning test (proposed, details to be approved)
+- On the 10 validation days, the model is updated every 30 min and measured on the next 30 min, in bits per message. Frozen: no update. Today: the messages of the day already past. Control: the same amount, from another day at the same hours. **The answer is today against control.**
+- The control day must be new for the model too. If it comes from the 9 training weeks, "today" can win only because its messages were never seen: this was the open question of the prototype week.
+- The settings cannot be chosen and measured on the same days. Proposed: chosen on the week of 2026-04-19, measured on the week of 2026-06-07.
+- Computed: about 1 h of learning per version and per pass over the 271 million NQ messages of the 10 days.
+
+### Phase 9 (proposed, to be approved)
+- Split: learn on the first 8 training weeks, choose the settings on the 9th (2026-03-01), measure on the 2 validation weeks. Success rule unchanged, and "each round" becomes "each of the 2 weeks".
+- Known limit: the pre-trained model has already read the messages of the 9th week.
+- Order: (1) logistic and LightGBM with more past, with a new version "2048 messages + 10 s". (2) Probing, with a curve of the direction at short horizons, exploratory. (3) Fine-tuning with and without the summaries: the summaries must learn on the price, so they cannot be tested before the fine-tuning. Direct answer against price steps. (4) 2 more seeds and a placebo if a model succeeds. (5) ES, to be decided later.
+- The threshold is on the expected gain after costs, not on a fixed 60%. With 60% won, 40% lost at the same distance and a cost of 3.8 ticks, the gain is 0 at 19 ticks. The probabilities must also be checked: 60% must happen about 60 times out of 100.
+- Fine-tuning: with one decision every 5 s and the mirror rows, one pass would take about 11 h (computed). One decision every 20 s is proposed: about 3 h.
+
+### State at 18:00
+- The training with 2 passes is running on the Mac since 17:20. The one with 4 passes starts just after it.
+
+## 2026-12-27: Phase 8 on the 9 training weeks, results, and choice of the number of passes
+
+- Run on the Mac, NQ alone, medium model, seed 1: 92,755 steps (about 6 h 35) and 185,509 steps (about 13 h 05). Report: `reports/pretraining_weeks_nq.md`.
+
+| Mean of the 10 validation days, bits per message | 2 passes | 4 passes | Gain |
+|---|---|---|---|
+| Every message | 6.205 | 6.160 | 0.045 |
+| First message of each event | 6.586 | 6.538 | 0.048 |
+
+- **2 passes are kept**, for all the models. 4 passes win 0.045 bit, and 0.05 were needed. The rule is not changed after the result.
+- The gain is real: 4 passes are better on the 10 days, by 0.029 to 0.061 bit.
+- The loss does not fall any more at the end of the 2 passes (6.201, then 6.201 on the sample). The learning rate is almost at its lowest there, so this does not say that the model has learned everything.
+- **Separate code** (numpy, no `src/`, no PyTorch, float32), 40 random sequences per validation day: 6.219 and 6.176 bits, gain 0.042. No day is more than 1.5 standard errors away from the complete measure.
+
+### The model loses a lot on new weeks (exploratory, seen after the result, model with 2 passes)
+- Simple reference = counts of the previous message, chained, fitted on one day and measured on the next day of the same week (Tuesday to Wednesday, Wednesday to Thursday). It shows how difficult a week is. It is weaker than the reference of phase 8, and it is not measured on exactly the same messages as the transformer.
+
+| Bits per message | Transformer | Simple reference | Difference |
+|---|---|---|---|
+| 9 training weeks, mean | 5.60 | 8.05 | 2.44 |
+| of which 2026-03-01 | 5.58 | 7.83 | 2.25 |
+| 2026-04-19 | 6.11 | 8.22 | 2.11 |
+| 2026-06-07 | 6.33 | 8.03 | 1.70 |
+
+- April is partly more difficult. June is not more difficult than the training weeks for the simple reference.
+- Learning by heart is probably not the main reason: during the first pass, on messages never read before, the training loss was already 0.54 bit below the validation loss.
+- Probable reason, not proven: the habits of the trading programs change from week to week. On the prototype week, where the validation day followed the training days, this gap did not exist (5.984 and 5.986).
+- Limits: two new weeks do not prove that the loss grows with the age of the model. Nothing here is about the price.
+
+### Price steps measured on the 9 training weeks (NQ, 09:30-16:00, exploratory, no model)
+- One step = a quarter of the barrier, width 0.75. Decisions without overlap at 10 s and 1 min.
+- **The steps give back the label of the files: 122,848 decisions, 0 difference.**
+- About 11 steps per decision at 10 s and 12 at 1 min (means), and not 16: the horizon stops many paths before.
+- At 10 s, closes of 1 second give a wrong label in 16 to 17% of the decisions. Largest distance to the real price: 22 to 23% of the barrier with the steps, 73% with the closes.
+- At 10 s, 10:30-16:00, the step is smaller than the spread in 43% of the decisions (6% at 09:30-10:30).
+- **Trap: a step has the direction of the previous one in 52.6% of the cases at 10 s, but this is not a signal.** The price often goes a little past the line of a step, and this alone gives 53.2%.
+- Computed for independent steps: 51% per step gives 54% on the barrier, and 52.5% gives 60%. So a small error per step becomes a large one.
+
+### Proposed, not approved yet
+1. Price steps: add how far the price went past the line to each word (direction, time, overshoot).
+2. Price steps: add the answer "not finished before the horizon".
+3. Price steps: compare each step with chance corrected for the overshoot, and not with 50%.
+4. Price steps: first check that a model without information gives back the frequencies of the labels.
+5. Same-day learning test: the control day is the day before, same hours, same number of messages. Monday is lost, so 4 days in April for the settings and 4 days in June for the measure.
+
+## 2026-12-27: Same-day learning test, rules fixed before any code and any result
+
+### Approved by Alexandre
+- The 5 points above ("Proposed, not approved yet") are approved: the 4 points on the price steps, and the day before as the control.
+- **Question**: does the model predict the next messages better if it has just learned the messages of the same day?
+
+1. **Three versions.** Frozen: no learning. Today: the slots of 30 min of the day that are over. Yesterday (control): the same slots, but of the day before. Today and yesterday have the same number of blocks to learn in each slot.
+2. **Start**: each day starts again from the model with 2 passes (`nq_2passes`). It learns every 30 min since 18:00. It is measured from 09:30 to 16:00: 13 slots per day.
+3. **Settings**: learning rate 0.0001 or 0.0003, 1 or 2 passes on each slot. Each version chooses its own on the week of 2026-04-19, Tuesday to Friday.
+4. **Measure**: week of 2026-06-07, Tuesday to Friday, nothing changed.
+5. **Success**: today is better than yesterday by at least 0.01 bit, the interval excludes 0, and the gain is above 0 on each of the 4 days.
+6. **Two more versions, idea of Alexandre: keep what the days before have taught.** Nightly: the model keeps Monday, then Tuesday, and does not change during the day. Continuous: the same, and it also learns every 30 min. Week of June only, with the setting chosen for today, no try of their own.
+   - Nightly against frozen: does the recent past help? Continuous against nightly: does the same day still add something?
+- Mixing old messages (replay) comes later: one change at a time.
+- Not measured by this test: the price. 4 days are a good sign at most, not a proof.
+
+### Details decided by Claude before any result
+- Nightly and continuous come from one single training: the weights at the start of a day are the same. So their only difference is the same day.
+- A new optimizer at the start of a run. Warm-up of 100 steps, then a learning rate that does not change. 8 sequences per step, weight decay 0.01, gradients limited to 1, bfloat16, one seed.
+- Each version keeps its lowest loss, without the rule of the cheapest setting: 0.005 bit would be too large next to a success limit of 0.01.
+- All the losses are means over the messages, so an active day weighs more. The gain of each day is shown too.
+- Today and yesterday can keep another number of passes. Then they learn the same amount of messages, but do not read them the same number of times.
+- Monday starts at 20:00 New York in these two weeks (broken Sundays): on Tuesday, today and yesterday learn nothing before 20:00.
+- **Limit: the learning is supposed to take no time.** In reality, it would end about one minute or more after the start of the next slot at the open.
+
+### How long do the habits of a day last? (measured before the test, exploratory)
+- Simple count model, fitted on one day and measured on a later day. NQ, 11 weeks, 40,000 rows at 60 places of each day. Loss compared with the day before:
+
+| Age of the habits | Loss | Days that are worse |
+|---|---|---|
+| 2 days | +0.035 bit | 25 of 33 |
+| 3 days | +0.066 bit | 18 of 22 |
+| 4 days | +0.084 bit | 10 of 11 |
+| 7 weeks | +0.276 bit | 38 of 40 |
+| 28 weeks | +0.283 bit | 28 of 28 |
+
+- The habits wear out little by little, and not in one night. The mean at 7 weeks is pulled up by one pair of weeks (March to April 2026: +1.14).
+- It is about the messages, not about the price. Script: `data/tmp_phase10/checks/habit_age.py`.
+
+## 2026-12-27: Same-day learning test, code, before any result
+
+- `configs/continual/same_day.yaml`, `scripts/run_same_day.py`, `scripts/report_same_day.py`, in `src/continual/`: `same_day_plan.py`, `slot_blocks.py`, `slot_measure.py`, `timeline_run.py`, `same_day_measures.py`, `same_day_experiment.py`, and `src/evaluation/same_day_report.py`. One new function in `stream_rows.py` (`count_before`). 9 new tests in `tests/`, 6 in `tests_torch/`: 273 tests expected on the Mac.
+- A run is a list of actions: learn a slot, measure a slot. **It stops with an error if a message to measure was already learned.** The week of June is opened only after the choice of the settings (tested).
+- One save every 4 minutes. A stopped run gives exactly the same measures and the same weights as one that was not stopped (tested).
+- Test for the future: all the messages after a slot are changed, and the measures until this slot stay exactly the same.
+- **Separate code** (transformer, AdamW and measure by hand, float32), pieces of 2026-04-21 and 04-22: same losses to 5 decimals after 8 steps, for today and yesterday. The random draw of the blocks was the one of `src/`, and each block was checked to be inside its slot.
+- The code runs on small pieces of the week of April (5,000 NQ messages per slot). These numbers are not a result, and no setting was changed after them. June was not measured: only its messages were counted.
+- Computed for the Mac: 5 h 40 to 7 h 15, depending on the settings that are kept.

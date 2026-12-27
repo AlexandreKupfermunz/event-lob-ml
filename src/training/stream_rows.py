@@ -62,6 +62,15 @@ class StreamRows:
         skipped = start - first_mark * MARK_SPACING
         return rows[skipped:skipped + count]
 
+    def count_before(self, row):
+        """Number of messages of the stream before a row of the file. Also the place of the first one after it."""
+        if len(self.marks) == 0:
+            return 0
+        mark = int(np.searchsorted(self.marks, row, side="right")) - 1
+        if mark < 0:
+            return 0
+        return mark * MARK_SPACING + len(self._find_rows(self.marks[mark], row))
+
     def read_all(self):
         """The complete list. Only for one day at a time: about 300 MB for an active day."""
         return self._find_rows(0, len(self.tokens))
