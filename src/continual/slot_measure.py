@@ -52,7 +52,7 @@ def measure_slot(model, session, places, action, config, vocabulary, device):
     for first in range(0, len(blocks), batch_size):
         batch = blocks[first:first + batch_size]
         sequences = cut_sequences(session.tokens, session.rows, np.array([block.start for block in batch]),
-                                  context_length)
+                                  context_length, session.book)
         inputs, targets = split_questions(sequences, config["stream"], device)
         with torch.no_grad(), use_precision(device, config["precision"]):
             losses = model(inputs, targets)

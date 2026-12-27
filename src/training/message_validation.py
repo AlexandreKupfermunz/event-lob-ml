@@ -56,7 +56,8 @@ class ValidationDay:
     def _read_sequences(self, blocks):
         """Messages of several blocks: [block, message, field]."""
         starts = np.array([block.start for block in blocks])
-        return cut_sequences(self.session.tokens, self.session.rows, starts, self.context_length)
+        return cut_sequences(self.session.tokens, self.session.rows, starts, self.context_length,
+                             self.session.book)
 
     def _read_labels(self, block):
         """(market, window, is it the first of its event) of the scored messages of a block."""

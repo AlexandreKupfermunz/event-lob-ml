@@ -22,7 +22,7 @@ def learn_by_heart(config, size, device, precision, project_root):
     optimizer = build_optimizer(model, check["learning_rate"], 0.0)
     generator = np.random.default_rng(config["seed"])
     starts = generator.integers(0, len(session.rows) - check["context"], check["sequences"])
-    sequences = cut_sequences(session.tokens, session.rows, starts, check["context"])
+    sequences = cut_sequences(session.tokens, session.rows, starts, check["context"], session.book)
     inputs, targets = split_questions(sequences, config["stream"], device)
     losses = []
     for _ in range(check["steps"]):

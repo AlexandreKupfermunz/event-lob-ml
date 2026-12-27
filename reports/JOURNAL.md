@@ -1698,3 +1698,53 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - **Separate code** (transformer, AdamW and measure by hand, float32), pieces of 2026-04-21 and 04-22: same losses to 5 decimals after 8 steps, for today and yesterday. The random draw of the blocks was the one of `src/`, and each block was checked to be inside its slot.
 - The code runs on small pieces of the week of April (5,000 NQ messages per slot). These numbers are not a result, and no setting was changed after them. June was not measured: only its messages were counted.
 - Computed for the Mac: 5 h 40 to 7 h 15, depending on the settings that are kept.
+
+## 2026-12-27: Same-day learning test, results
+
+- Run on the Mac: about 7 h. No setting was changed after a result. Report: `reports/same_day_learning.md`. Settings chosen on the week of April: today 0.0003 and 2 passes, yesterday 0.0001 and 2 passes.
+
+| Week of 2026-06-07, 09:30-16:00, bits per message | All | 06-09 | 06-10 | 06-11 | 06-12 |
+|---|---|---|---|---|---|
+| Frozen | 6.307 | 6.397 | 6.139 | 6.201 | 6.481 |
+| Yesterday (control) | 6.129 | 6.182 | 6.106 | 5.924 | 6.330 |
+| Today | 5.951 | 6.026 | 5.868 | 5.815 | 6.081 |
+| Nightly | 6.301 | 6.460 | 6.201 | 6.042 | 6.416 |
+| Continuous | 5.886 | 5.977 | 5.823 | 5.729 | 5.970 |
+
+- **Success: the three conditions are reached.** Today against yesterday: +0.178 bit [0.155, 0.203], 0.01 was needed, and the gain is above 0 on the 4 days (+0.109 to +0.249).
+- Continuous against today: +0.065 [0.060, 0.072], above 0 on the 4 days. So keeping the days before helps, on top of the same day.
+- The gains of today against yesterday are mostly in the distance (0.08 bit), the time (0.04) and the new distance (0.03).
+
+### What the test does not say
+1. **Nothing about the price.**
+2. **"Same day" is not only "the habits of the large institutions".** Today's messages also have the volatility and the activity of today. This test does not separate the two.
+3. **Nightly is not a good test of "one update per night".** It is not better than frozen (+0.006 [-0.015, 0.029]), but yesterday is (+0.178). Probable reason, not proven: nightly has just learned the evening and the night before it is measured, or the end of the day before, and these hours are not like the open. Yesterday always learns the same hours of the day. So "continuous against nightly" (+0.415) is too flattering, and is not used. It is a weakness of the design by Claude.
+4. The learning is supposed to take no time. One seed. 4 days of one week.
+5. 2 passes is the largest number that was tried: more could be better. No new try on these two weeks for this question.
+
+### Checks (a result this large was first treated as a leak)
+- Separate code reads the saved measures: same losses, same gains, same intervals. The numbers of messages are those counted before the test.
+- **Small training by hand** (no `src/`, transformer and AdamW by hand, float32, other random sequences): 400 sequences of 08:30-10:30, of 06-10 or of 06-09, then a measure on 60 sequences of 06-10 from 10:30 to 11:00. Before 6.490, after yesterday 6.438, after today 6.165. Today against yesterday: +0.273 +/- 0.011, above 0 in the 60 sequences.
+- The learned sequences end before the first measured message (checked on the times).
+
+## 2026-12-27: Transformer that reads the book, rules fixed before any result
+
+### Why (question of Alexandre)
+- Today, a token knows the spread, the two best sizes, the imbalance of levels 1 to 5 and the mid move. It does not know the 10 levels.
+- Measured on 4 training days, 09:30-11:30, NQ: share of the orders of the visible book whose last message is older than the last 2048 messages. Best price: 5 to 7%. Levels 2 to 5: 16 to 29%. Levels 6 to 10: 42 to 60%. The model cannot find them back in its context.
+- So the book is also a memory of the past. It is not proven that it helps.
+
+### Rules
+1. Each message also gives the 10 levels of each side: size, number of orders, and distance to the best price of the same side. 60 numbers, no absolute price, nothing fitted on the data.
+2. The book is the one after the message, as for the other fields. In the middle of an event, it is the book before the event.
+3. A small network (60 to 256 to 256) turns them into a vector, added to the vector of the message. **The book is read, never predicted.**
+4. Everything else is the same as `nq_2passes`: sessions, seed, blocks, 2 passes, settings, first values of the other weights.
+5. **Rule**: the book helps to predict the next message if it wins at least 0.05 bit on the 10 validation days. Whatever the answer, it says nothing about the price: this is decided in phase 9, with the success rule of phase 9.
+- Known limits: one seed. The validation days have already been used for the number of passes and for the same-day test.
+
+### Code, before any result
+- One command: `scripts/run_book_pretraining.py` (book of the first session, check by heart, books of all the sessions, pre-training, report). It goes on after a stop. Config: `configs/training/weeks_nq_book.yaml`. New: `src/tokenizer/book_file.py`, `src/pipeline/book_files.py`, `src/evaluation/book_pretraining_report.py`, `scripts/build_books.py`, `scripts/report_book_pretraining.py`. 4 new tests in `tests/`, 6 in `tests_torch/`: 277 tests expected on the Mac.
+- When a book file is written, the two best sizes of every message are compared with the tokens. The program stops at the first difference.
+- Separate code, session of 2025-10-07: the 60 numbers of 30,000 random messages are found again from the merged file and the book states, without the pointers. 0 difference. No value was cut at 255.
+- Tests: another book at one message changes no loss before this message. The other weights start with the same values as without the book.
+- Not tested: the speed on the Mac. Size of the new files: about 56 GB (computed).

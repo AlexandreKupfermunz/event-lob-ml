@@ -15,6 +15,7 @@ import torch
 
 from src.evaluation.token_loss import FIRST_OF_EVENT
 from src.models.event_transformer import EventTransformer, ModelSettings, count_parameters
+from src.tokenizer.book_file import COLUMN_COUNT, SessionBook
 from src.tokenizer.token_file import open_session
 from src.tokenizer.vocabulary import load_vocabulary
 from src.training.blocks import draw_training_blocks
@@ -34,17 +35,21 @@ STEPS_BETWEEN_PRINTS = 200
 # Settings that do not change the training: they can be different after a stop.
 FREE_SETTINGS = ["report_path", "checkpoint_dir", "sizes", "references_path", "memory_check",
                  "success_gain_bits", "size_gain_bits", "best_reference", "steps_between_saves",
-                 "passes_choice"]
+                 "passes_choice", "book_choice", "interim_dir"]
 
 
 class MessageSession:
-    """Tokens of one session and the rows of the stream."""
+    """Tokens of one session and the rows of the stream. `book` is None if the config has no `books_dir`."""
 
     def __init__(self, config, session_name, project_root):
         vocabulary_path = project_root / config["vocabulary_path"]
         self.vocabulary = load_vocabulary(vocabulary_path)
         self.tokens, self.times = open_session(project_root / config["tokens_dir"], session_name, vocabulary_path)
         self.rows = StreamRows(self.tokens, self.vocabulary, config["stream"])
+        self.book = None
+        if "books_dir" in config:
+            self.book = SessionBook(project_root / config["books_dir"], session_name, config["stream"],
+                                    len(self.tokens))
 
 
 def find_size(config, size_name):
@@ -58,7 +63,11 @@ def find_size(config, size_name):
 def build_model(config, size, vocabulary):
     """A new model. Same seed = same first weights."""
     torch.manual_seed(config["seed"])
-    settings = ModelSettings(size["width"], size["layers"], size["heads"], config["context"], config["chained_heads"])
+    book_columns = 0
+    if "books_dir" in config:
+        book_columns = COLUMN_COUNT
+    settings = ModelSettings(size["width"], size["layers"], size["heads"], config["context"], config["chained_heads"],
+                             book_columns)
     return EventTransformer(settings, field_sizes(vocabulary, list_input_fields(config["stream"])),
                             field_sizes(vocabulary, list_target_fields(config["stream"])))
 
@@ -85,7 +94,7 @@ def load_file(path):
 def learn_from_blocks(model, optimizer, sessions, blocks, config, learning_rate, device):
     """One step on a batch of blocks (session, start). Returns the loss of a message, in nats, still on the GPU."""
     sequences = [cut_sequences(sessions[session].tokens, sessions[session].rows, np.array([start]),
-                               config["context"]) for session, start in blocks]
+                               config["context"], sessions[session].book) for session, start in blocks]
     inputs, targets = split_questions(np.concatenate(sequences), config["stream"], device)
     with use_precision(device, config["precision"]):
         losses = model(inputs, targets)

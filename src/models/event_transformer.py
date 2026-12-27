@@ -8,15 +8,20 @@
 With `chained_heads`, the head of a field also reads the fields of message t + 1 that come before it in
 the list: the action first, then the side knowing the action, and so on. It never reads its own field or
 a later one. Without it, every head reads the state only.
+
+With `book_columns`, a small network also reads the levels of the book of each message, and adds its result
+to the vector of the message. The book is read, never predicted.
 """
 
 import dataclasses
+import math
 
 import torch
 import torch.nn.functional as functional
 from torch import nn
 
 START_SPREAD = 0.02           # standard deviation of the first weights, usual value for transformers
+LARGEST_BOOK_VALUE = 255
 
 
 @dataclasses.dataclass(frozen=True)
@@ -28,6 +33,7 @@ class ModelSettings:
     head_count: int           # attention heads in each layer
     context_length: int       # longest sequence of past messages
     chained_heads: bool
+    book_columns: int = 0     # numbers that describe the book of a message, 0 = the model does not read it
 
 
 class CausalAttention(nn.Module):
@@ -69,6 +75,18 @@ class Layer(nn.Module):
         return states + self.network(self.network_norm(states))
 
 
+class BookNetwork(nn.Module):
+    """Turns the levels of the book into one vector."""
+
+    def __init__(self, column_count, width):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Linear(column_count, width), nn.GELU(), nn.Linear(width, width))
+
+    def forward(self, book):
+        """book: whole numbers from 0 to 255. The logarithm makes 1 against 2 as visible as 50 against 100."""
+        return self.layers(torch.log1p(book.float()) / math.log1p(LARGEST_BOOK_VALUE))
+
+
 class FieldHead(nn.Module):
     """Gives one score to each value of a field."""
 
@@ -101,6 +119,10 @@ class EventTransformer(nn.Module):
             for value_count in list(target_sizes.values())[:-1]:
                 self.known_tables.append(nn.Embedding(value_count, settings.width))
         self.apply(self._start_weights)
+        # Built last: the other weights start with the same values as in a model without the book.
+        if settings.book_columns > 0:
+            self.book_network = BookNetwork(settings.book_columns, settings.width)
+            self.book_network.apply(self._start_weights)
 
     @staticmethod
     def _start_weights(module):
@@ -111,11 +133,15 @@ class EventTransformer(nn.Module):
             nn.init.zeros_(module.bias)
 
     def read_messages(self, inputs):
-        """State after each message. inputs: [sequence, message, input field]."""
+        """State after each message. inputs: [sequence, message, input field], then the columns of the book."""
+        if inputs.shape[2] != len(self.input_tables) + self.settings.book_columns:
+            raise ValueError("The inputs do not have the right number of columns")
         places = torch.arange(inputs.shape[1], device=inputs.device)
         states = self.place_table(places).unsqueeze(0)
         for column, table in enumerate(self.input_tables):
             states = states + table(inputs[:, :, column])
+        if self.settings.book_columns > 0:
+            states = states + self.book_network(inputs[:, :, len(self.input_tables):])
         for layer in self.layers:
             states = layer(states)
         return states
