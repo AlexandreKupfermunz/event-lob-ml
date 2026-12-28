@@ -14,6 +14,8 @@ import src.evaluation.same_day_report  # noqa: E402, F401
 import src.training.finetuning_run  # noqa: E402, F401
 import src.training.memory_check  # noqa: E402, F401
 import src.training.pretraining_results  # noqa: E402, F401
+import src.training.price_check  # noqa: E402, F401
+import src.training.price_finetuning  # noqa: E402, F401
 import src.training.reference_run  # noqa: E402, F401
 import src.training.speed_report  # noqa: E402, F401
 import src.training.speed_test  # noqa: E402, F401

@@ -1748,3 +1748,59 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Separate code, session of 2025-10-07: the 60 numbers of 30,000 random messages are found again from the merged file and the book states, without the pointers. 0 difference. No value was cut at 255.
 - Tests: another book at one message changes no loss before this message. The other weights start with the same values as without the book.
 - Not tested: the speed on the Mac. Size of the new files: about 56 GB (computed).
+
+## 2026-12-28: Transformer that reads the book, results
+
+- Run on the Mac: books of the 55 sessions in about 3 minutes, pre-training 92,755 steps, about 6 h 40. The book costs 1 to 2% of speed. Report: `reports/pretraining_weeks_nq_book.md`.
+
+| Mean of the 10 validation days, bits per message | Without the book | With the book | Gain |
+|---|---|---|---|
+| Every message | 6.205 | 6.164 | 0.041 |
+| First message of each event | 6.586 | 6.545 | 0.041 |
+| 5 days of April | 6.097 | 6.075 | 0.022 |
+| 5 days of June | 6.312 | 6.253 | 0.059 |
+
+- **The rule is not reached**: 0.041 bit, and 0.05 were needed. The rule is not changed after the result. `nq_2passes` stays the reference model.
+- The gain is real but small: above 0 on the 10 days, from 0.017 to 0.078 bit.
+- It comes mostly from the distance (0.030 bit of 0.041). The action, the side and the time win 0.004 or less each.
+- The gain is larger at night (0.05) than from 09:30 to 16:00 (0.03 to 0.04), and larger in June than in April. The causes were not searched.
+- **Separate code** (numpy, transformer and network of the book by hand, float32), 300 random sequences of the 10 days: 6.204 without, 6.164 with, gain 0.041 +/- 0.003. The two models are measured on the same messages.
+- One seed. Nothing here is about the price: the side of the next message is almost not better predicted (0.002 bit), but this is not the direction of the price.
+
+## 2026-12-28: Phase 9 on the 11 weeks, prediction of the NQ price, rules fixed before any code and any result
+
+### Approved by Alexandre
+1. **Split.** Training: the first 8 training weeks. Choice (settings, stop of the training, confidence limits): week of 2026-03-01. Test: weeks of 2026-04-19 and 2026-06-07.
+2. **Main test**: 10 s, 09:30-16:00. **Second test**: 1 min, same hours.
+3. **References without transformer**: logistic regression and LightGBM. Versions 0, 1 and 3 of phase 6, and two new ones. Version 5 = 3 + the last 10 seconds. Version 6 = 3 + the 10 levels of the book.
+4. **Transformer `messages`**: `nq_2passes`, fine-tuned on the price, last 2048 messages.
+5. **Transformer `summaries`** (idea of Alexandre, shape of 2026-12-24): the same, and 40,320 older messages in 240 summaries that grow with the distance: 40 blocks of each size 16, 32, 64, 128, 256 and 512. It covers about 47 s at 09:30-10:30 and 101 s at 10:30-16:00.
+6. **Success rule, for every question**: at least 1 point of skill, an interval that excludes 0, and a gain above 0 in each of the two test weeks.
+
+### Questions, for each horizon
+- Version 5 against 3 (does 10 s of past help?), and 6 against 3 (do the 10 levels help?), for each of the two kinds of reference.
+- `messages` against the best reference. The best reference has the lowest loss on the choice week. The test weeks are not used to choose it.
+- `summaries` against `messages`: do the summaries help? And `summaries` against the best reference.
+- The two transformers read more past than version 3 can (at least `summaries`). This is why version 5 exists.
+
+### Details decided by Claude before any result
+- **Every model is compared on the same decisions, one every 5 seconds.** Before, the test had one every second. Two neighbours have almost the same label, and the transformers would need more than one hour to predict all of them.
+- References: trained on one decision every 5 seconds of the whole session, with mirror rows. Same settings to try as in phase 6. Choice of the setting on the whole sessions of the choice week.
+- Version 5 adds 6 numbers: move, OFI, flow, number of messages, range and volatility of the last 10 seconds. Version 6 adds 58: for each level, difference and sum of the two sides (sizes, numbers of orders, distances).
+- Transformers: one decision every 20 seconds with another start at each pass, normal and mirrored, 32 per step. At most 2 passes, 8 controls per pass on the choice week, stop after half a pass without progress at any horizon. The other settings are those of the fine-tuning of 2026-12-24: 0.00003 for the transformer, 0.001 for the new parts.
+- **How a summary is made**: a small table per field, the fields of a message are added, a small network mixes them, then the mean and the largest value over the block. The age and the duration of the block are added. The order inside a block is lost. The summaries learn on the price only, with the rate of the new parts.
+- One seed. Direct answer only (up, down, neither): the price steps come later.
+
+### Known limits
+- The transformer was pre-trained on the messages of the choice week, and the shape of the day of the labels uses it too. The test weeks are not concerned.
+- The two test weeks were already read for the messages (number of passes, same-day test, book), never for the price.
+- Many questions are asked at once: a single success must be confirmed with other seeds and a placebo before any conclusion.
+
+### Code, before any result
+- One command: `scripts/run_price_weeks.py`. Config: `configs/price/weeks_nq.yaml`. It goes on after a stop. First step: a check of the two transformers on the Mac (same scores on the CPU and on the GPU, a few decisions learned by heart, speed).
+- New: `src/features/price_features.py`, `src/models/past_summaries.py`, `src/evaluation/price_report.py`, and in `src/training/`: `price_days.py`, `price_reference.py`, `past_blocks.py`, `price_finetuning.py`, `price_check.py`. 11 new tests in `tests/`, 9 in `tests_torch/`: 288 tests expected on the Mac.
+- Separate code on 2025-10-07 and 2026-01-12, raw book states and tokens: the 58 numbers of the levels of 3,000 random decisions, and the last 10 seconds of 600 of them. 0 difference.
+- Tests: the blocks and the last 2048 messages together are exactly the messages of the file, up to the last one known at the decision, normal and mirrored. A stopped training gives the same predictions.
+- The two transformers and the references were run on small real pieces of August 2025 (training days). No test week was read.
+- 187,196 decisions for the training of the references are in the compared window (656,824 on the whole sessions), 23,400 for the choice and 46,790 for the test, at 10 s.
+- Time on the Mac (estimated): references about 1 h, then 7 to 14 h for the two transformers.

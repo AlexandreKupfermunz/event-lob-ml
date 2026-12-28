@@ -6,6 +6,10 @@
 3 = 1 + the other market during the same time as the 2048 messages
 4 = 2 + 3 + slow past of the other market
 
+Two more versions for phase 9 on several weeks (they need the files of price_features.py):
+5 = 3 + the last 10 seconds of the target market
+6 = 3 + the 10 levels of the book of the target market
+
 A signed feature changes its sign when up and down are exchanged. This list is needed for the
 mirror rows of the training set.
 """
@@ -17,6 +21,11 @@ from src.features.window_features import ACTIVITY_SECONDS, SLOW_SECONDS, VOLATIL
 
 VERSIONS = [0, 1, 2, 3, 4]
 GAP_SECONDS = [60, 300]
+WITH_PAST = 5
+WITH_LEVELS = 6
+PAST_NAMES = ["move_10", "ofi_10", "flow_contracts_10", "past_messages", "past_range", "past_volatility"]
+LEVEL_NAMES = ["level_{}_{}_{}".format(group, kind, level) for group in ["size", "count", "distance"]
+               for level in range(10) for kind in ["gap", "sum"] if group != "distance" or level > 0]
 
 BASE = ["minutes_since_open", "minutes_to_release", "minutes_since_release", "spread_ticks", "barrier_ticks"]
 
@@ -52,11 +61,15 @@ def list_features(version):
         names += add_prefix("own_", FAST_COMMON + ["fast_duration"])
     if version == 2 or version == 4:
         names += add_prefix("own_", list_slow_names())
-    if version == 3 or version == 4:
+    if version in [3, 4, WITH_PAST, WITH_LEVELS]:
         names += add_prefix("other_", ["spread_ticks"] + FAST_COMMON + ["fast_messages"]) + ["gap_fast"]
     if version == 4:
         names += add_prefix("other_", list_slow_names())
         names += ["gap_" + str(seconds) for seconds in GAP_SECONDS]
+    if version == WITH_PAST:
+        names += add_prefix("own_", PAST_NAMES)
+    if version == WITH_LEVELS:
+        names += add_prefix("own_", LEVEL_NAMES)
     return names
 
 
@@ -67,6 +80,8 @@ def is_signed(name):
     short_name = name.removeprefix("own_").removeprefix("other_")
     if short_name in BOOK_SIGNED or short_name in FAST_SIGNED:
         return True
+    if short_name.startswith("level_"):
+        return "_gap_" in short_name
     if short_name == "fast_move" or short_name == "place_in_range":
         return True
     for prefix in SLOW_SIGNED:

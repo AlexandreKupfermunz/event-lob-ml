@@ -74,7 +74,7 @@ class FineTuning:
         self.root = root
         self.device = device
         self.horizons = config["horizons"]
-        self.name = model_config["name"] + "_round" + round_config["name"]
+        self.name = self._build_name()
         self.folder = root / config["checkpoint_dir"] / self.name
         saved = load_file(root / round_config["checkpoint"])
         self.settings = {**saved["description"], "vocabulary_path": config["vocabulary_path"],
@@ -83,7 +83,8 @@ class FineTuning:
         self.scalers = fit_scalers(self.days)
         self.model = self._build_model(saved["model"]).to(device)
         self.optimizer = self._build_optimizer()
-        patience = config["patience_passes"] * MEASURES_PER_PASS
+        self.measures_per_pass = config.get("measures_per_pass", MEASURES_PER_PASS)
+        patience = int(config["patience_passes"] * self.measures_per_pass)
         self.stop_rules = {horizon: StopRule(0.0, patience) for horizon in self.horizons}
         self.pass_number = 0
         self.next_step_of_pass = 0
@@ -91,6 +92,10 @@ class FineTuning:
         self.step = 0
         self.history = []
         self.is_finished = False
+
+    def _build_name(self):
+        """Name of the folder and of the files."""
+        return self.model_config["name"] + "_round" + self.round_config["name"]
 
     def _build_model(self, saved_weights):
         """Pre-trained or random transformer, with new answers."""
@@ -154,17 +159,25 @@ class FineTuning:
         """File of the kept weights of one horizon."""
         return self.folder / ("best_" + str(horizon) + "s.pt")
 
+    def _collect_messages(self, examples):
+        """Messages of the examples of a batch, in the same order."""
+        return np.stack([self.training_messages[day].read(np.array([decision]), is_mirrored)[0]
+                         for day, is_mirrored, decision in examples])
+
+    def _score(self, messages, features):
+        """Scores of the model, from arrays."""
+        return self.model(torch.from_numpy(messages.astype(np.int32)).to(self.device),
+                          torch.from_numpy(features).to(self.device))
+
     def _train_step(self, examples, progress):
         """Learns from one batch. Returns the loss, still on the GPU."""
-        messages = np.stack([self.training_messages[day].read(np.array([decision]), is_mirrored)[0]
-                             for day, is_mirrored, decision in examples])
+        messages = self._collect_messages(examples)
         features = np.stack([self.training_features[day][decision] for day, _, decision in examples])
         classes = np.stack([self.training_classes[day][decision] for day, _, decision in examples])
         # Mirror: up becomes down. The base features are the same for the two directions.
         classes = np.where(examples[:, 1:2] == 1, 2 - classes, classes)
         with use_precision(self.device, self.config["precision"]):
-            scores = self.model(torch.from_numpy(messages.astype(np.int32)).to(self.device),
-                                torch.from_numpy(features).to(self.device))
+            scores = self._score(messages, features)
         loss = functional.cross_entropy(scores.flatten(0, 1), torch.from_numpy(classes).to(self.device).flatten())
         rate_settings = {"learning_rate": 1.0, "warm_up_steps": self.config["warm_up_steps"],
                          "last_learning_rate_share": self.config["last_learning_rate_share"]}
@@ -185,15 +198,15 @@ class FineTuning:
         self.model.eval()
         for first in range(0, len(features), batch_size):
             decisions = np.arange(first, min(first + batch_size, len(features)))
-            inputs = torch.from_numpy(messages.read(decisions, 0).astype(np.int32)).to(self.device)
+            inputs = messages.read(decisions, 0)
             with torch.no_grad(), use_precision(self.device, self.config["precision"]):
-                scores = self.model(inputs, torch.from_numpy(features[decisions]).to(self.device))
+                scores = self._score(inputs, features[decisions])
             parts.append(torch.softmax(scores, dim=2).cpu().numpy())
         self.model.train()
         return np.concatenate(parts).astype(np.float64)
 
     def _load_training(self):
-        """Messages of the training days, normal and mirrored, and a part of the validation day."""
+        """Messages of the training days, normal and mirrored, and what is needed for the controls."""
         self.training_messages = []
         self.training_classes = []
         self.training_features = []
@@ -203,6 +216,10 @@ class FineTuning:
             self.training_messages.append(DayMessages(self.settings, day.session_name, times, True, self.root))
             self.training_classes.append(classes)
             self.training_features.append(scale_features(self.scalers, features))
+        self._load_validation()
+
+    def _load_validation(self):
+        """A part of the decisions of the validation day."""
         validation = DecisionDay(self.config, self.round_config, self.round_config["validation"], self.root)
         times = validation.common_times()[::self.config["seconds_between_decisions"]]
         self.validation_classes, features = validation.take(times)
@@ -253,8 +270,8 @@ class FineTuning:
 
     def _next_measure(self):
         """Step of the next validation, inside the pass."""
-        for place in range(1, MEASURES_PER_PASS + 1):
-            step = self.steps_of_pass * place // MEASURES_PER_PASS
+        for place in range(1, self.measures_per_pass + 1):
+            step = self.steps_of_pass * place // self.measures_per_pass
             if step > self.next_step_of_pass:
                 return step
         return self.steps_of_pass

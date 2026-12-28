@@ -132,8 +132,12 @@ class EventTransformer(nn.Module):
         if isinstance(module, nn.Linear):
             nn.init.zeros_(module.bias)
 
-    def read_messages(self, inputs):
-        """State after each message. inputs: [sequence, message, input field], then the columns of the book."""
+    def read_messages(self, inputs, summaries=None):
+        """State after each message. inputs: [sequence, message, input field], then the columns of the book.
+
+        summaries: vectors of the older past, [sequence, summary, width]. Every message can read them. Only the
+        states of the messages are returned.
+        """
         if inputs.shape[2] != len(self.input_tables) + self.settings.book_columns:
             raise ValueError("The inputs do not have the right number of columns")
         places = torch.arange(inputs.shape[1], device=inputs.device)
@@ -142,9 +146,13 @@ class EventTransformer(nn.Module):
             states = states + table(inputs[:, :, column])
         if self.settings.book_columns > 0:
             states = states + self.book_network(inputs[:, :, len(self.input_tables):])
+        summary_count = 0
+        if summaries is not None:
+            summary_count = summaries.shape[1]
+            states = torch.cat([summaries.to(states.dtype), states], dim=1)
         for layer in self.layers:
             states = layer(states)
-        return states
+        return states[:, summary_count:]
 
     def score_fields(self, states, targets):
         """Scores of each field of the next message. targets: [sequence, message, target field]."""

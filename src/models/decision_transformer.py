@@ -34,7 +34,11 @@ class DecisionTransformer(nn.Module):
 
         Returns the scores before softmax: [decision, horizon, class].
         """
-        state = self.norm(self.reader.read_messages(messages)[:, -1])
+        return self.answer(self.reader.read_messages(messages)[:, -1], features)
+
+    def answer(self, last_state, features):
+        """last_state: state of the transformer after the last message, [decision, width]."""
+        state = self.norm(last_state)
         scores = []
         for place, answer in enumerate(self.answers):
             scores.append(answer(torch.cat([state, features[:, place]], dim=1)))
@@ -43,3 +47,20 @@ class DecisionTransformer(nn.Module):
     def list_answer_modules(self):
         """The new parts, which learn faster than the transformer."""
         return [self.norm, self.answers]
+
+
+class SummaryDecisionTransformer(DecisionTransformer):
+    """The same model, that also reads summaries of the older past before the last messages."""
+
+    def __init__(self, reader, horizons, feature_count, summarizer):
+        super().__init__(reader, horizons, feature_count)
+        self.summarizer = summarizer
+
+    def forward(self, messages, features, past_tokens, past_numbers):
+        """past_tokens: [decision, message, field]. past_numbers: [decision, block, 3]."""
+        summaries = self.summarizer(past_tokens, past_numbers)
+        return self.answer(self.reader.read_messages(messages, summaries)[:, -1], features)
+
+    def list_answer_modules(self):
+        """The new parts, which learn faster than the transformer."""
+        return super().list_answer_modules() + [self.summarizer]
