@@ -1804,3 +1804,84 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - The two transformers and the references were run on small real pieces of August 2025 (training days). No test week was read.
 - 187,196 decisions for the training of the references are in the compared window (656,824 on the whole sessions), 23,400 for the choice and 46,790 for the test, at 10 s.
 - Time on the Mac (estimated): references about 1 h, then 7 to 14 h for the two transformers.
+
+## 2026-12-29: Phase 9 on the 11 weeks, results
+
+- Run on the Mac: references about 17 minutes, `messages` about 6 h, `summaries` about 9 h. The two transformers did their 2 passes. No setting was changed after a result. Report: `reports/phase9_weeks_nq.md`.
+- Best reference, chosen on the choice week at the two horizons: logistic regression, version 5 (with the last 10 seconds).
+
+| Skill against the naive model, 09:30-16:00, 10 test days | 10 s (main test) | 1 min (second test) |
+|---|---|---|
+| Logistic, version 3 | 3.06% | 1.68% |
+| Logistic, version 5 (best reference) | 3.26% [2.73, 3.80] | 1.77% [0.95, 2.64] |
+| Transformer `messages` | 3.78% [3.16, 4.40] | 2.78% [2.05, 3.54] |
+| Transformer `summaries` | 4.11% [3.55, 4.69] | 2.86% [2.04, 3.74] |
+
+### Main test, 10 s: the rule is not reached
+- `summaries` against the best reference: **+0.85 point [0.70, 1.01]**, and 1 point was needed. Above 0 on the 10 days (0.4 to 1.7).
+- `messages` against the best reference: +0.52 [0.22, 0.82], but -0.19 in the week of April.
+- `summaries` against `messages`: +0.33 [0.07, 0.59]. +0.79 in April, -0.13 in June. Not proven.
+
+### Second test, 1 min: the rule is reached
+- `summaries` against the best reference: **+1.09 [0.84, 1.35]**, +0.68 in April and +1.51 in June, above 0 on the 10 days.
+- `messages` against the best reference: +1.01 [0.62, 1.39], +0.02 in April and +2.01 in June.
+- **It is not a conclusion yet**: one seed, no placebo. A large part comes from a few days of June where the reference is bad (06-09: -1.05%, 06-10, day of the CPI: -3.07%). Counting one number per day, the standard error is 0.35 point for `summaries` and 0.53 for `messages`.
+- `summaries` against `messages`: +0.09 [-0.25, 0.41]. No help seen.
+
+### The other questions
+- **10 s of past** (version 5 against 3): a small help, +0.20 (logistic) and +0.50 (LightGBM) at 10 s. Below the rule. At 1 min, LightGBM reaches +1.02 but it is -0.82 in June.
+- **10 levels of the book** (version 6 against 3): +0.27 and +0.17 at 10 s. Below the rule.
+- LightGBM is not stable: some settings stop after very few trees, because the choice week does not look like the training. Its comparisons must be read with caution.
+
+### What matters most
+- **All the skill is still in the size.** Direction part of the transformers: between -0.03% and +0.01%. AUC of the direction: 0.509 and 0.511 at 10 s, 0.503 and 0.505 at 1 min.
+- **No trade rule earns money.** At 10 s, the gain before costs of the shown models is at most 1.4 ticks, for a cost of 3.8 to 6.5 ticks. The only positive line (`messages`, 1 min, top 1%: +1.59 ticks) has 111 trades and an interval of [-8.31, 11.75]: it is not a result.
+- So the transformer is better than the references to say **if** the price will move, and not **where**.
+- For the first time in the project, a transformer is above the best reference in the two test weeks and at the two horizons (`summaries`).
+
+### Checks with separate code (no `src/`)
+- Scores from the labels and the saved probabilities: same skills, same differences, same intervals (0.01 point).
+- The two transformers and the network of the summaries by hand, from the saved weights and the token files, 24 random test decisions for each model: same probabilities, 0.003 of difference at most (bfloat16). No message after the decision is read by this code.
+
+### Limits
+- The two test weeks have now been read for the price. Each new model tried on them makes a success by luck more probable. The final test is not touched.
+
+## 2026-12-29: Same-day learning on the price, rules fixed before any result
+
+### Question and model (approved by Alexandre)
+- Does the transformer with summaries predict the price better if it goes on learning during the week, until the last half hour? This model only: the fewer the models, the smaller the risk of a success by luck.
+- The frozen results of this morning stopped learning in January 2026.
+
+### Versions
+1. **Frozen**: the model of phase 9, never changed.
+2. **Continuous**: starts from the frozen model on Monday, learns every slot of 30 min that is over, keeps the days before.
+3. **Late (control)**: the same model 24 hours before. On Wednesday at 10:00, it has learned everything until Tuesday 10:00. One single training gives continuous and late, so their only difference is how fresh the learning is.
+4. **Recalibrated**: the frozen model with its size corrected by two numbers, fitted on the decisions of the week whose answers are known. It is the simplest way to learn during the week. Without it, continuous could win only because the market moves more or less than in 2025.
+
+### What is learned in a slot
+- **Prices**: one decision every 10 seconds, normal and mirrored. **Only the decisions whose answer at 1 min is known at the end of the slot.** The last minute is learned with the next slot.
+- **Messages**: all the messages of the slot, as in the pre-training, with a rate to choose: 0 (prices only), 0.00003 or 0.0001.
+- The fine-tuning had removed the heads of the next message. They come back from `nq_2passes` and learn for 1,500 steps on the week of 2026-01-11, while the transformer does not change.
+
+### Rules
+1. **Settings week**: 2026-03-01, Tuesday to Friday. One choice only: the message rate with the lowest loss of continuous at 10 s.
+2. **Test**: weeks of 2026-04-19 and 2026-06-07, Tuesday to Friday, 09:30-16:00, same decisions as in phase 9 (one every 5 seconds). Main test at 10 s, second test at 1 min. The weights of phase 9 kept at 10 s are used for the two horizons.
+3. **Three questions, with the success rule of phase 9** (at least 1 point of skill, interval above 0, above 0 in each week): continuous against frozen (does learning help?), continuous against late (does the same day help?), continuous against recalibrated (is it more than the level of the volatility?).
+4. **The idea of Alexandre succeeds only if the three questions are a success at 10 s.** Continuous against the best reference is shown too, without a rule: this reference does not learn during the week.
+5. A success must be confirmed with other seeds and a placebo.
+
+### Details decided by Claude before any result
+- Price steps: 32 decisions, 0.00001 for the transformer and 0.0001 for the answers and the summaries. Message steps: 8 sequences of 2048 messages. Two optimizers, steps mixed inside a slot, warm-up of 100 steps, then rates that do not change. One pass, one seed.
+- The correction of the recalibrated version is pulled towards "no correction" with the strength of 200 decisions.
+
+### Known limits
+- The pre-training has already read the messages of the settings week. So the gain of the message steps can look smaller there than on new weeks.
+- The two test weeks were read once for the price. Late has learned one day less than continuous.
+- The learning is supposed to take no time. In reality, it would end after the start of the next slot.
+
+### Code, before any result
+- `scripts/run_same_day_price.py`, `scripts/report_same_day_price.py`, `configs/continual/same_day_price.yaml`, in `src/continual/`: `price_plan.py`, `price_learning.py`, `price_experiment.py`, and in `src/evaluation/`: `recalibration.py`, `same_day_price_report.py`. 6 new tests in `tests/`, 6 in `tests_torch/`: 294 tests expected on the Mac.
+- The run stops if a slot to measure was already learned, or if the frozen model does not give the predictions of phase 9 again on the settings week.
+- Tests: other messages and other answers after a slot change no prediction until this slot. A stopped run gives exactly the same predictions. The price steps do not change the heads, and the message steps do not change the answers and the summaries.
+- Tried on a small real piece of August 2025 (a training week): the heads of the pre-training still read the fine-tuned transformer (6.32 bits), and the two kinds of steps work. No test week was read.
+- Computed for the Mac: 7 to 9 h.

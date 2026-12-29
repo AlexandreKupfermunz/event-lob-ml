@@ -1,0 +1,29 @@
+# Same-day learning on the price, NQ, transformer with summaries. Paths are relative to the repo root.
+# The rules are in reports/JOURNAL.md (2026-12-29). Do not change them after a result.
+
+price_config: configs/price/weeks_nq.yaml      # sessions, labels, window, compared decisions, success rule
+model: summaries                               # the fine-tuned model that goes on learning
+start_horizon: 10                              # its weights kept at 10 s
+heads_checkpoint: data/checkpoints/weeks/nq_2passes/medium/best.pt    # heads of the next message
+checkpoint_dir: data/checkpoints/same_day_price
+predictions_dir: data/predictions/same_day_price
+report_path: reports/same_day_price.md
+
+# The heads learn again to read the fine-tuned transformer, which does not change. Last training week only.
+heads: {week: "2026-01-11", steps: 1500, learning_rate: 0.0003, warm_up_steps: 100, last_learning_rate_share: 0.1}
+
+slot_minutes: 30
+seconds_between_learned_decisions: 10          # normal and mirrored
+decisions_per_step: 32
+transformer_learning_rate: 0.00001             # price steps: the values at the end of the fine-tuning
+answer_learning_rate: 0.0001                   #   are 0.000003 and 0.0001
+message_learning_rates: [0.0, 0.00003, 0.0001] # tried on the settings week only. 0 = the price only
+sequences_per_step: 8                          # message steps, 2048 messages each
+warm_up_steps: 100
+weight_decay: 0.01
+largest_gradient: 1.0
+seed: 1
+seconds_between_saves: 240
+
+settings_week: "2026-03-01"
+test_weeks: ["2026-04-19", "2026-06-07"]
