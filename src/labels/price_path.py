@@ -130,6 +130,10 @@ class PricePath:
         Returns (up_rows, down_rows). NOT_FOUND = never touched until the end of the session.
         """
         first_rows = np.searchsorted(self.ts_ns, times_ns, side="right")
-        up_rows = self._upward.search(first_rows, start_mids + barriers)
-        down_rows = self._downward.search(first_rows, barriers - start_mids)
+        return self.first_touch_from(first_rows, start_mids, barriers)
+
+    def first_touch_from(self, first_rows, middles, distances):
+        """The same, from given rows. The first row counts."""
+        up_rows = self._upward.search(first_rows, middles + distances)
+        down_rows = self._downward.search(first_rows, distances - middles)
         return up_rows, down_rows

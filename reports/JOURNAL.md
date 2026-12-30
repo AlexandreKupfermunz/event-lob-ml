@@ -1885,3 +1885,105 @@ The features were built again on the Mac: 122 tests passed, about 15 seconds, fi
 - Tests: other messages and other answers after a slot change no prediction until this slot. A stopped run gives exactly the same predictions. The price steps do not change the heads, and the message steps do not change the answers and the summaries.
 - Tried on a small real piece of August 2025 (a training week): the heads of the pre-training still read the fine-tuned transformer (6.32 bits), and the two kinds of steps work. No test week was read.
 - Computed for the Mac: 7 to 9 h.
+
+## 2026-12-29: Same-day learning on the price, results
+
+- Run on the Mac, no setting changed after a result. Report: `reports/same_day_price.md`. The frozen model gives the predictions of phase 9 again (difference 0.0000).
+- Message rate kept on the settings week: 0, so the model learns the prices only. Loss at 10 s: 1.0528 (0), 1.0533 (0.00003), 1.0543 (0.0001). On these same days, the frozen model has 1.0496 and the recalibrated one 1.0479: learning already made the model worse on the settings week.
+
+| Skill against the naive model, Tuesday to Friday, 8 test days | 10 s | 1 min |
+|---|---|---|
+| Frozen | 4.32% | 3.15% |
+| Late (24 hours before) | 4.29% | 3.66% |
+| Continuous | 4.69% | 4.07% |
+| **Recalibrated (two numbers)** | **5.15%** | **4.32%** |
+
+### The three questions: the rule is not reached for any of them, at the two horizons
+1. **Continuous against frozen**: +0.37 [0.02, 0.74] at 10 s, +0.92 [0.35, 1.49] at 1 min.
+2. **Continuous against late**: +0.40 [0.04, 0.78] at 10 s, +0.41 [-0.09, 0.94] at 1 min.
+3. **Continuous against recalibrated**: -0.46 [-0.70, -0.21] at 10 s, -0.25 [-0.61, 0.11] at 1 min. The simple correction is better.
+- Recalibrated against frozen: +0.83 [0.62, 1.05] at 10 s, above 0 on the 8 days. +1.17 [0.78, 1.56] at 1 min.
+- **What the model learns during the week about the price is not more than the level of the volatility.** Two numbers do it better than the training of 5.5 million weights.
+- The direction does not change: AUC of 0.507 to 0.510 at 10 s. No trade rule earns money.
+
+### The same correction on the other models (exploratory, computed after the result)
+
+| Skill, same 8 days | 10 s, raw | 10 s, corrected | 1 min, raw | 1 min, corrected |
+|---|---|---|---|---|
+| Logistic, version 5 | 3.38% | 4.52% | 1.89% | 3.59% |
+| LightGBM, version 5 | 3.66% | 4.73% | 1.44% | 3.09% |
+| Transformer `messages` | 3.98% | 4.61% | 3.06% | 3.48% |
+| Transformer `summaries` | 4.32% | 5.15% | 3.04% | 4.28% |
+
+- **This weakens the success of this morning at 1 min**: `summaries` against the best reference was +1.09. When the two are corrected, it is +0.69 [0.43, 0.95], below the rule. A part of the gain was only the level of the volatility.
+- `summaries` against the corrected reference at 10 s: +0.63 [0.46, 0.81], above 0 on the 8 days.
+- **The summaries look useful once the level is corrected**: against `messages`, +0.54 [0.31, 0.78] at 10 s and +0.80 [0.47, 1.14] at 1 min, above 0 in the two weeks. Without the summaries, the transformer is not better than the corrected logistic regression (+0.09 and -0.11). Exploratory: not a proof.
+- From now on, every model must be compared with a corrected reference, and not only with a frozen one.
+
+### What this test does not say
+- **Learning the messages of the day was not tested on new weeks for the price.** The rate 0 was kept on a week whose messages were already in the pre-training, so the messages could help less there. The rule was fixed before, it is not changed.
+- The weights at 10 s are used at 1 min too. One seed. 8 days.
+
+### Checks
+- Separate code (no `src/`): same skills, same differences and same intervals (0.02 point), with the correction written again in another way (0.01 point).
+
+## 2026-12-29: Price steps, two rules approved, and check of a writer without information
+
+### Approved by Alexandre
+1. Every model is compared with a reference that is corrected too (two numbers, level of the volatility).
+2. The weeks of April and June were already used several times for the price. A success on them is provisional until the final test.
+
+### The words (NQ, 09:30-16:00, 9 training weeks, no overlap, no model)
+- Fixed lines at each quarter of the barrier. A word = the next line that is touched. Line +4 = barrier up, line -4 = barrier down.
+- The labels come back again: 122,848 decisions, 0 difference. 11.1 words per decision at 10 s, 12.2 at 1 min. 95% have at most 24 and 26 words, the longest 93.
+- The overshoot matters. At 10 s, the next word has the same direction in 49% of the cases when the price stops exactly on the line, 55% when it is up to 0.25 step past it, 63% from 0.25 to 0.5, 75% from 0.5 to 1.
+
+### Check approved on 2026-12-27: a writer without information must give back the shares of the labels
+Count tables from the 8 training weeks, 200,000 futures drawn, compared with the same weeks. Lost skill = what the writer loses only because it writes badly. No information about the market can be lost here, so it must be close to 0.
+
+| How the time of a word is written | Neither at 10 s (real 25.3%) | Lost at 10 s | Neither at 1 min (real 21.8%) | Lost at 1 min |
+|---|---|---|---|---|
+| Share of the horizon, 16 cases | 36.5% | 2.68 points | 34.7% | 3.76 points |
+| Share of the time that is left, 16 cases | 29.2% | 0.35 point | 26.5% | 0.58 point |
+| The same, 16 cases, time drawn among the real times of the case | 27.1% | 0.08 point | 23.9% | 0.15 point |
+| **The same, 32 cases** | **26.4%** | **0.04 point** | **23.2%** | **0.09 point** |
+
+- **The first way fails**: 15 to 16% of the futures go past the horizon, and the writer loses more than what the summaries win. Without this check, we would have blamed the transformer.
+- The writers that also know the number of words and the last time lose a little more (0.10 and 0.17 with 32 cases). Not explained.
+- The number of futures also costs: about 1/N nat for 3 answers, so 0.09 point with 1,000 futures and 0.02 with 4,000 (computed, not measured).
+
+### Rules of the test, proposed, not approved yet
+1. **Word**: direction, share of the time that is left (32 cases), overshoot (5 cases), or "not finished". Cases computed on the 8 training weeks only.
+2. **Writer**: a small network that reads the state of the transformer, the words already written, the line and the time that is left. One per horizon.
+3. **Same conditions as the direct answer of phase 9**: same transformer with summaries, same start, same decisions, same passes, same seed. Only the way to answer changes. Stop on the week of 2026-03-01.
+4. **Probability**: 4,000 futures per decision, then counted.
+5. **Success**: steps against direct answer, the two corrected, at 10 s: at least 1 point, interval above 0, above 0 in the two weeks. Second test at 1 min. If not reached, the direct answer stays.
+6. **Before the training**: the writer without information, with the final code, must lose less than 0.2 point at the two horizons.
+- **Expected**: the direction will probably not appear, because the messages read are the same. What can help: about 11 words to learn from per decision, and not one label.
+- Separate code: `data/tmp_phase10/checks/price_steps_*.py`.
+
+## 2026-12-29: Price steps, rules approved, and code, before any result
+
+- **The 6 proposed rules of the entry above are approved by Alexandre.** They do not change any more.
+- One command: `scripts/run_price_steps.py`. Config: `configs/price/steps_nq.yaml`. It goes on after a stop. Order: steps of the training weeks, checks, training, report. The checks stop everything if the writing loses more than 0.2 point, if the GPU and the CPU differ, or if a few decisions are not learned by heart.
+- New: `src/labels/price_steps.py`, `src/labels/step_file.py`, `src/tokenizer/step_words.py`, `src/models/step_writer.py`, `src/models/future_drawing.py`, `src/models/step_transformer.py`, `src/evaluation/step_report.py`, and in `src/training/`: `step_config.py`, `step_words_data.py`, `step_finetuning.py`, `step_check.py`. Two small changes: `price_path.py` (search from a given row) and `finetuning_run.py` (the loss is in its own function, same computation).
+- 3 new tests in `tests/`, 5 in `tests_torch/`: 297 tests expected on the Mac.
+
+### Details decided by Claude before any result
+- The writer is a small memory network (GRU, width 128). It answers the time first, then the direction, then the overshoot. Loss = mean per word, the same weight for the two horizons.
+- The controls on the choice week draw 500 futures per decision and use the loss of the labels, as for the direct answer. The report uses 4,000 futures.
+- The cases of the words come from the whole sessions of the training weeks, one decision every 20 seconds. The price path of the test weeks is never cut into steps.
+
+### Checks
+- Separate code (plain walk, no `src/`), 9 weeks, 122,848 decisions: same number of words, same directions, same times and overshoots (0.000002 of difference at most). The steps also give back every label of the 45 sessions, one decision per second.
+- **Writer without information, with the final code** (Linux, 10 s): it loses 0.002 point, and 0.2 is the limit. The Mac does this check again at the two horizons.
+- Tests: a word never reads the next ones, the drawn futures have the same shares as futures written one by one, the start is exactly the one of the direct answer, and a stopped run gives the same predictions.
+- Complete model on a real day of August 2025 (CPU): it learns 4 decisions by heart. Report tried with the direct answer in the place of the steps: difference 0, and the same skills as the separate code (`data/tmp_phase10/checks/price_steps_scores.py`).
+- Not tested: the speed on the Mac. Estimated: 10 to 13 h. The check prints a better estimate before the training.
+
+### Small trial before the training (exploratory, choice week only, no test week read)
+- Same small network and same 42 hand-made numbers (version 5), 10 s. Direct answer, 3 seeds: 4.1 to 4.2% of skill. Steps, one seed, after 4 passes: 3.76% with 400 futures, so about 4.0% without the noise of the draws (computed).
+- **So with the same information, writing the steps is not better than the direct answer here.** The trial was stopped after 4 passes of 6. It makes a success of the rule less probable. The rules do not change.
+
+### Mistake by Claude: the git folder
+- When the code was copied, a hidden `.git` folder of the working copy was written over the one of the repo. The commits and the branch `main` are intact. `.gitignore`, `HEAD` and the index were put back from the last commit. The address of the remote was lost: Alexandre must add it again.

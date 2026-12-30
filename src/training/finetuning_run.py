@@ -171,6 +171,10 @@ class FineTuning:
 
     def _train_step(self, examples, progress):
         """Learns from one batch. Returns the loss, still on the GPU."""
+        return self._learn(self._compute_loss(examples), progress)
+
+    def _compute_loss(self, examples):
+        """Mean log loss of the answers of a batch."""
         messages = self._collect_messages(examples)
         features = np.stack([self.training_features[day][decision] for day, _, decision in examples])
         classes = np.stack([self.training_classes[day][decision] for day, _, decision in examples])
@@ -178,7 +182,10 @@ class FineTuning:
         classes = np.where(examples[:, 1:2] == 1, 2 - classes, classes)
         with use_precision(self.device, self.config["precision"]):
             scores = self._score(messages, features)
-        loss = functional.cross_entropy(scores.flatten(0, 1), torch.from_numpy(classes).to(self.device).flatten())
+        return functional.cross_entropy(scores.flatten(0, 1), torch.from_numpy(classes).to(self.device).flatten())
+
+    def _learn(self, loss, progress):
+        """One step of the optimizer."""
         rate_settings = {"learning_rate": 1.0, "warm_up_steps": self.config["warm_up_steps"],
                          "last_learning_rate_share": self.config["last_learning_rate_share"]}
         share = find_learning_rate(rate_settings, self.step, progress)

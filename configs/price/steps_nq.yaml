@@ -1,0 +1,32 @@
+# Price steps: the transformer writes the future of the price, one word = one step. Paths are relative to the root.
+# The rules are in reports/JOURNAL.md (2026-12-29). Do not change them after a result.
+# Everything that is not here comes from the config of phase 9: same weeks, same decisions, same training.
+
+price_config: configs/price/weeks_nq.yaml
+direct_model: summaries                    # same transformer, same start. It answers up, down or neither.
+reference: logistic_v5                     # best reference of phase 9 at the two horizons
+
+steps_dir: data/interim/CME/{NQ}/price_steps
+words_path: configs/tokenizer/step_words_v1.json
+checkpoint_dir: data/checkpoints/price_steps_nq
+predictions_dir: data/predictions/price_steps_nq
+report_path: reports/price_steps_nq.md
+
+seconds_between_fitted_decisions: 20       # to compute the cases of the words, training weeks only
+
+writer:
+  width: 128
+  futures_per_control: 500                 # controls during the training
+  futures: 4000                            # predictions of the report
+  draw_seed: 1
+
+# A writer without any information must give back the shares of the labels.
+empty_check:
+  steps: 1000
+  decisions_per_step: 512
+  learning_rate: 0.002
+  futures: 400000
+  largest_loss: 0.002                      # 0.2 point of skill
+  seed: 1
+
+slot_minutes: 30                           # correction of the level of the volatility, as in the same-day test
