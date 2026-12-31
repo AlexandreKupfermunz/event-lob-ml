@@ -1987,3 +1987,28 @@ Count tables from the 8 training weeks, 200,000 futures drawn, compared with the
 
 ### Mistake by Claude: the git folder
 - When the code was copied, a hidden `.git` folder of the working copy was written over the one of the repo. The commits and the branch `main` are intact. `.gitignore`, `HEAD` and the index were put back from the last commit. The address of the remote was lost: Alexandre must add it again.
+
+## 2026-12-31: Price steps, results
+
+- Run on the Mac: checks passed (the writer without information loses 0.004 point at 10 s and 0.001 at 1 min), 297 tests passed. The stop rule ended the training after 1.38 passes of 2. Weights kept: 0.75 pass at 10 s, 0.88 at 1 min. No setting was changed after a result. Report: `reports/price_steps_nq.md`.
+
+| Skill against the naive model, 10 test days, corrected | 10 s (main test) | 1 min (second test) |
+|---|---|---|
+| Logistic, version 5 | 4.20% | 3.23% |
+| Transformer with summaries, direct answer | 4.80% | 3.91% |
+| **Transformer with summaries, price steps** | **5.00%** | **3.96%** |
+
+- **The rule is not reached.** Steps against the direct answer: +0.20 [0.07, 0.33] at 10 s, and 1 point was needed. +0.05 [-0.13, 0.23] at 1 min. **The direct answer stays**, as written before.
+- At 10 s, the gain is small: above 0 in the two weeks, but on 7 days of 10 only.
+- Without the correction: +0.50 [0.30, 0.71] at 10 s. More than half of it is only the level of the volatility.
+- **The direction is still not predicted**: AUC of 0.502 at 10 s and 0.499 at 1 min. At 10 s, the direction part of the steps is even a little below 0: -0.04% [-0.07, -0.01].
+- No trade rule earns money: between -1.5 and -5.3 ticks per trade after costs.
+- The small trial of 2026-12-29 did not see any gain. The real test sees a very small one, far from the rule.
+- Exploratory, after the result: the mean of the two answers has 5.08% at 10 s and 4.11% at 1 min. Not used.
+
+### Checks
+- Separate code (no `src/`): same skills, same differences, same intervals (0.01 point). The predictions of the Mac were not computed again by hand.
+
+### What all the tests on the price say together
+- Logistic regression, LightGBM, transformer, 40,320 messages of past, same-day learning, price steps: all of them predict **if** the price will move, none of them predicts **where**.
+- The weeks of April and June have been used too many times for the price. Proposed: no other price model on them.
